@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { getDB, type CardRec, type Deck, type Misconception } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
 import { Rich } from './Rich';
+import { postAI } from '@/lib/aiClient';
 
 interface Result { gap: string; explanation: string; question: string; answer: string; cards: { front: string; back: string; topic: string; sourceQuote: string }[]; noShared?: boolean }
 
@@ -32,10 +33,7 @@ export function GapsPanel({ decks, cards }: { decks: Deck[]; cards: CardRec[] })
     const failed = cards.filter((c) => m.evidence.cardIds.includes(c.id)).slice(0, 8);
     const deck = deckOf(m);
     try {
-      const res = await fetch('/api/diagnose', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(90_000),
-        body: JSON.stringify({ topic: m.topic, subject: deck?.subject, examBoard: deck?.examBoard, failedCards: failed.map((c) => ({ front: c.front, back: c.back })), stats: { failed: m.evidence.failed, attempts: m.evidence.attempts, failDays: m.evidence.failDays } }),
-      });
+      const res = await postAI('/api/diagnose', { topic: m.topic, subject: deck?.subject, examBoard: deck?.examBoard, failedCards: failed.map((c) => ({ front: c.front, back: c.back })), stats: { failed: m.evidence.failed, attempts: m.evidence.attempts, failDays: m.evidence.failDays } }, AbortSignal.timeout(90_000));
       const data = await res.json().catch(() => null);
       if (!res.ok) { err(m.id, data?.error?.message ?? 'The AI is unavailable. Keep revising: this pattern stays tracked without it.'); return; }
       if (!data.sharedGap) { setResults((r) => ({ ...r, [m.id]: { gap: '', explanation: '', question: '', answer: '', cards: [], noShared: true } })); return; }

@@ -1,6 +1,7 @@
 import { AppDB, type CardRec, type Deck, type Diagnosis, type Memory, type MisconceptionStatus, type ReviewRec, type SyncTable } from './db';
 import { RULES, deriveMemories, reconcile } from './learning/misconceptions';
 import { newFsrsCard, scheduleCard, type Grade } from './scheduler/fsrs';
+import { systemClock, type Clock } from './clock';
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -14,9 +15,9 @@ const tomb = (table: SyncTable, id: string, deletedAt: number) => ({ key: `${tab
  * Every write marks the record `dirty` (changed locally, not yet in the cloud) and every delete
  * leaves a tombstone, so the sync engine knows exactly what to send. Nothing here talks to the network.
  */
-export function makeRepo(db: AppDB) {
+export function makeRepo(db: AppDB, clock: Clock = systemClock) {
   const repo = {
-    async createDeck(input: { name: string; subject?: string; examBoard?: string }, now = new Date()): Promise<Deck> {
+    async createDeck(input: { name: string; subject?: string; examBoard?: string }, now = new Date(clock.now())): Promise<Deck> {
       const name = input.name.trim();
       if (!name) throw new Error('Deck name is required');
       const t = now.getTime();
@@ -25,7 +26,7 @@ export function makeRepo(db: AppDB) {
       return deck;
     },
 
-    async deleteDeck(deckId: string, now = new Date()): Promise<void> {
+    async deleteDeck(deckId: string, now = new Date(clock.now())): Promise<void> {
       // Review history is kept so past statistics are not silently destroyed.
       await db.transaction('rw', db.decks, db.cards, db.tombstones, async () => {
         const ids = await db.cards.where('deckId').equals(deckId).primaryKeys();
@@ -38,7 +39,7 @@ export function makeRepo(db: AppDB) {
     async addCards(
       deckId: string,
       items: { front: string; back: string; topic?: string; sourceQuote?: string; unverified?: boolean }[],
-      now = new Date(),
+      now = new Date(clock.now()),
     ): Promise<CardRec[]> {
       const recs = items.map((it, i): CardRec => {
         const front = it.front.trim(), back = it.back.trim();
@@ -53,13 +54,13 @@ export function makeRepo(db: AppDB) {
       return recs;
     },
 
-    async updateCard(id: string, patch: { front: string; back: string; topic?: string }, now = new Date()): Promise<void> {
+    async updateCard(id: string, patch: { front: string; back: string; topic?: string }, now = new Date(clock.now())): Promise<void> {
       const front = patch.front.trim(), back = patch.back.trim();
       if (!front || !back) throw new Error('A card needs both a question and an answer');
       await db.cards.update(id, { front, back, topic: patch.topic?.trim().slice(0, 60) || undefined, updatedAt: now.getTime(), unverified: false, dirty: DIRTY });
     },
 
-    async deleteCard(id: string, now = new Date()): Promise<void> {
+    async deleteCard(id: string, now = new Date(clock.now())): Promise<void> {
       await db.transaction('rw', db.cards, db.tombstones, async () => {
         await db.tombstones.put(tomb('cards', id, now.getTime()));
         await db.cards.delete(id);
@@ -75,7 +76,7 @@ export function makeRepo(db: AppDB) {
       id: string; cardId: string; sessionId: string; attempt: number;
       rating: Grade; commit: Grade | null; now?: Date;
     }): Promise<{ duplicate: boolean }> {
-      const now = input.now ?? new Date();
+      const now = input.now ?? new Date(clock.now());
       return db.transaction('rw', db.cards, db.reviews, async () => {
         if (await db.reviews.get(input.id)) return { duplicate: true };
         const card = await db.cards.get(input.cardId);
@@ -95,7 +96,7 @@ export function makeRepo(db: AppDB) {
     },
 
     /** Re-run misconception detection on real review history and keep derived memories in step. Idempotent. */
-    async runDetection(now = new Date()): Promise<{ changed: number }> {
+    async runDetection(now = new Date(clock.now())): Promise<{ changed: number }> {
       return db.transaction('rw', [db.decks, db.cards, db.reviews, db.misconceptions, db.memories, db.tombstones], async () => {
         const [decks, cards, existing, memories] = await Promise.all([db.decks.toArray(), db.cards.toArray(), db.misconceptions.toArray(), db.memories.toArray()]);
         const reviews = await db.reviews.where('ts').above(now.getTime() - RULES.windowDays * 86_400_000).toArray();
@@ -113,7 +114,7 @@ export function makeRepo(db: AppDB) {
       });
     },
 
-    async setMisconceptionStatus(id: string, status: MisconceptionStatus, now = new Date()): Promise<void> {
+    async setMisconceptionStatus(id: string, status: MisconceptionStatus, now = new Date(clock.now())): Promise<void> {
       await db.transaction('rw', [db.misconceptions, db.memories, db.tombstones], async () => {
         const m = await db.misconceptions.get(id);
         if (!m) return;
@@ -126,7 +127,7 @@ export function makeRepo(db: AppDB) {
       });
     },
 
-    async saveDiagnosis(id: string, d: Omit<Diagnosis, 'createdAt'>, now = new Date()): Promise<void> {
+    async saveDiagnosis(id: string, d: Omit<Diagnosis, 'createdAt'>, now = new Date(clock.now())): Promise<void> {
       const saved = await db.transaction('rw', db.misconceptions, async () => {
         const m = await db.misconceptions.get(id);
         if (!m) return false;
@@ -137,20 +138,20 @@ export function makeRepo(db: AppDB) {
       if (saved) await repo.runDetection(now);
     },
 
-    async addMemory(topic: string, text: string, now = new Date()): Promise<void> {
+    async addMemory(topic: string, text: string, now = new Date(clock.now())): Promise<void> {
       const t = text.trim().slice(0, 300);
       if (!t || !topic.trim()) throw new Error('A note needs a topic and some text');
       await db.memories.add({ id: uid(), topic: topic.trim().slice(0, 60), text: t, source: 'user', userEdited: true, createdAt: now.getTime(), updatedAt: now.getTime(), dirty: DIRTY });
     },
 
-    async updateMemory(id: string, text: string, now = new Date()): Promise<void> {
+    async updateMemory(id: string, text: string, now = new Date(clock.now())): Promise<void> {
       const t = text.trim().slice(0, 300);
       if (!t) throw new Error('A note cannot be empty. Delete it instead.');
       await db.memories.update(id, { text: t, userEdited: true, updatedAt: now.getTime(), dirty: DIRTY });
     },
 
     /** Deleting an automatic note means "this interpretation is wrong": the underlying suspicion is dismissed too. */
-    async deleteMemory(id: string, now = new Date()): Promise<void> {
+    async deleteMemory(id: string, now = new Date(clock.now())): Promise<void> {
       await db.transaction('rw', [db.misconceptions, db.memories, db.tombstones], async () => {
         const mem = await db.memories.get(id);
         if (!mem) return;
@@ -163,7 +164,7 @@ export function makeRepo(db: AppDB) {
       });
     },
 
-    async undoRating(reviewId: string, now = new Date()): Promise<void> {
+    async undoRating(reviewId: string, now = new Date(clock.now())): Promise<void> {
       await db.transaction('rw', db.cards, db.reviews, db.tombstones, async () => {
         const rev = await db.reviews.get(reviewId);
         if (!rev) return;

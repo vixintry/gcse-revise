@@ -13,6 +13,7 @@ const Body = z.object({
   difficulty: z.enum(['auto', 'easy', 'medium', 'hard']).default('auto'),
   detail: z.enum(['auto', 'concise', 'detailed']).default('auto'),
   count: z.union([z.literal('auto'), z.number().int().min(3).max(30)]).default('auto'),
+  verify: z.boolean().default(true),
 });
 
 export async function POST(req: Request) {

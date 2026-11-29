@@ -7,7 +7,7 @@ Local-first flashcard app with spaced repetition, AI card generation, knowledge-
 npm install                  # then commit the generated package-lock.json
 cp .env.example .env.local   # optional: AI key and cloud sync settings
 npm run dev                  # http://localhost:3000
-npm test                     # 174 unit/integration tests
+npm test                     # 207 unit/integration tests
 npm run typecheck && npm run build
 ```
 Revision, scheduling and card management work with no keys at all. (Windows: use `copy` instead of `cp`.)
@@ -19,8 +19,9 @@ Put a key in `.env.local`: `OPENAI_API_KEY`, plus `OPENAI_MODEL` and `OPENAI_BAS
 1. Create a free project at supabase.com. Pick a region near you.
 2. In the project, open **SQL Editor -> New query**, paste the whole of `supabase/migrations/0001_cloud_sync.sql`, and run it. You should then see 5 tables in the Table Editor.
 3. Open **Project Settings -> API** (or the **API Keys** tile on the project home). Copy the project URL and the **public** key (called "publishable" or "anon"). Never use the secret / service_role key.
-4. Put them in `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then restart `npm run dev`.
-5. Click the badge in the top bar, create an account (or sign in), and the badge turns to "In the cloud". Sign in on another device or browser to get the same data.
+4. Also run `supabase/migrations/0002_server_time.sql` the same way (it lets each device measure its clock against the cloud's).
+5. Put them in `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then restart `npm run dev`.
+6. Click the badge in the top bar, create an account (or sign in), and the badge turns to "In the cloud". Sign in on another device or browser to get the same data.
 
 If sign-up says to confirm your email, click the link in the email, then sign in. To skip that step, turn off "Confirm email" in the Supabase Auth settings.
 
@@ -30,6 +31,7 @@ If sign-up says to confirm your email, click the link in the email, then sign in
 - **Conflicts.** Reviews are immutable events: they are only ever added (or removed by undo), never merged away, so review history is never lost. A card's text and its schedule merge separately, each from whichever device changed it last. If a card is deleted on one device and edited later on another, the edit wins.
 - **Safety.** The database only lets you read and write your own rows (Row Level Security, tested on a real Postgres engine in `tests/sql.test.ts`). A device that is behind cannot overwrite newer data.
 - **One account per browser.** A browser that has synced with one account refuses to sync with another (so data cannot leak between accounts on a shared computer).
+- **Clocks.** Conflicts are decided by who changed something last, so a device with a wrong clock could win by mistake. Each sync measures the device's clock against the cloud's and corrects every timestamp it writes (tested with a clock 10 minutes fast). Changes made before a device's first successful sync keep their original timestamps. Without migration 0002 this correction is skipped and sync still works.
 - **Limits.** If you review the same card on two devices before they sync, the later schedule wins (both reviews stay in your history). Free Supabase projects pause after about a week of inactivity (data is kept; they can be restored). The login token is kept in the browser's local storage. There is no cloud backup beyond what your Supabase plan provides.
 
 ## How scheduling works
@@ -42,8 +44,11 @@ If sign-up says to confirm your email, click the link in the email, then sign in
   - When a card leaves the queue ONE grade goes to FSRS: the worst grade of that cycle.
 - Every rating is stored as a review event with a client-generated id. Writing the same id twice is a no-op. Undo reverses both the session and the stored schedule.
 
+## Protecting the AI routes
+When cloud sync is configured, every AI request must carry a valid Supabase login (the server asks Supabase who the token belongs to, and refuses if it cannot check) and is limited per user (`AI_PER_MINUTE`, `AI_DAILY_LIMIT`). Without cloud sync the app assumes a single-user local install. The limits are kept in server memory, so on a serverless host they reset on each restart and are per instance: for a real public deployment, move the counters into a database. Never expose the app publicly with `AI_AUTH=off` and an AI key set.
+
 ## Generating cards
-Paste notes (or load a .txt/.md file) and choose the number of cards, difficulty and answer detail, or leave each on **Auto** and the AI decides based on your notes (auto count is capped at 40). Every card needs a verbatim source quote; if it is not found in your text the card is flagged "Unverified". Nothing is saved until you approve it.
+Paste notes (or load a .txt/.md file) and choose the number of cards, difficulty and answer detail, or leave each on **Auto** and the AI decides based on your notes (auto count is capped at 40). Every card needs a verbatim source quote; if it is not found in your text the card is flagged "Unverified". A second AI pass (on by default, one extra call) then judges whether each ANSWER is really supported by your notes, because a real quote does not prove the answer is right: cards judged partly or not supported are flagged and unticked. If that check cannot run, the cards still appear, marked as only quote-checked. The check is still an AI's opinion, not proof. Nothing is saved until you approve it.
 
 ## Misconception detection and learning notes
 - **Detection is not AI.** A topic (card topic label, or deck name) is flagged only if you forgot >= 3 different cards on >= 2 different days in the last 30 days, with >= 5 reviews and a >= 40% forget rate. One wrong answer never flags anything.
@@ -65,7 +70,7 @@ Paste notes (or load a .txt/.md file) and choose the number of cards, difficulty
 - Topic grouping is by label or deck, not by semantic similarity between cards
 - Installable offline app (PWA / service worker): data is local, but the page itself needs to be loaded once
 - End-to-end browser tests; Tailwind (plain CSS is used instead); deployment config
-- The AI routes have no authentication, only a per-instance in-memory rate limit. Run locally; do not expose publicly.
+- Per-user AI limits that survive restarts and work across several servers (they are in memory now)
 
 ## Known notes
 - The sync code is tested against a simulated cloud, a mocked Supabase API and a real Postgres engine, and was checked by hand against a real Supabase project, but not by automated tests against one.

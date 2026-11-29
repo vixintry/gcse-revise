@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { getDB } from '@/lib/db';
 import { SyncManager, type SyncSnapshot } from '@/lib/sync/manager';
 import { SupabaseRemote } from '@/lib/sync/remote';
+import { setTokenProvider } from '@/lib/aiClient';
 
 const Ctx = createContext<SyncManager | null>(null);
 const NONE: SyncSnapshot = { state: 'unconfigured', pending: 0 };
@@ -18,11 +19,13 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
       const remote = url && key ? new SupabaseRemote({ url, anonKey: key, storage: window.localStorage }) : null;
+      // AI calls carry the signed-in user's login so the server can check who is asking
+      setTokenProvider(remote ? () => remote.accessToken() : null);
       m = new SyncManager(getDB(), remote);
       m.start();
       setMgr(m);
     } catch { /* no IndexedDB (private mode): the dashboard already warns about this */ }
-    return () => m?.stop();
+    return () => { m?.stop(); setTokenProvider(null); };
   }, []);
   return <Ctx.Provider value={mgr}>{children}</Ctx.Provider>;
 }

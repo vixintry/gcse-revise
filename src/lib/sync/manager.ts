@@ -1,9 +1,10 @@
 import type { AppDB } from '../db';
+import { systemClock, type Clock } from '../clock';
 import { lastSyncAt, pendingCount, syncOnce, type SyncReport } from './engine';
 import { SyncError, type SupabaseRemote } from './remote';
 
 export type SyncState = 'unconfigured' | 'signed_out' | 'idle' | 'syncing' | 'offline' | 'error' | 'setup_needed' | 'auth_expired' | 'different_account';
-export interface SyncSnapshot { state: SyncState; pending: number; lastSyncAt?: number; email?: string; message?: string }
+export interface SyncSnapshot { state: SyncState; pending: number; lastSyncAt?: number; email?: string; message?: string; clockOffsetMs?: number }
 
 /** Delay before retry number `failures` (1, 2, 3...): bounded, so a long outage never turns into a retry storm. */
 export const backoffMs = (failures: number): number => [5_000, 15_000, 60_000, 300_000][Math.min(Math.max(failures, 1) - 1, 3)];
@@ -33,7 +34,8 @@ export class SyncManager {
     private db: AppDB,
     private remote: SupabaseRemote | null,
     private timers: Timers = realTimers,
-    private sync: (db: AppDB, remote: SupabaseRemote) => Promise<SyncReport> = (d, r) => syncOnce(d, r),
+    private sync: (db: AppDB, remote: SupabaseRemote) => Promise<SyncReport> = (d, r) => syncOnce(d, r, undefined, systemClock),
+    private clock: Clock = systemClock,
   ) {
     this.snap = { state: remote ? (remote.session() ? 'idle' : 'signed_out') : 'unconfigured', pending: 0, email: remote?.session()?.user.email };
   }
@@ -47,7 +49,11 @@ export class SyncManager {
 
   // ---- lifecycle ----
   start(): void {
-    void this.refreshPending().then(async () => this.set({ lastSyncAt: await lastSyncAt(this.db) }));
+    void this.refreshPending().then(async () => {
+      const saved = (await this.db.meta.get('clockOffset').catch(() => undefined))?.value;
+      if (typeof saved === 'number') this.clock.setOffset(saved);
+      this.set({ lastSyncAt: await lastSyncAt(this.db), clockOffsetMs: this.clock.offset() });
+    });
     if (this.remote?.session()) this.requestSync(500);
     if (typeof window === 'undefined') return;
     const onOnline = () => this.requestSync(0);
@@ -93,7 +99,7 @@ export class SyncManager {
     try {
       await this.sync(this.db, this.remote);
       this.failures = 0;
-      this.set({ state: 'idle', message: undefined, lastSyncAt: await lastSyncAt(this.db) });
+      this.set({ state: 'idle', message: undefined, lastSyncAt: await lastSyncAt(this.db), clockOffsetMs: this.clock.offset() });
     } catch (e) {
       this.fail(e instanceof SyncError ? e : new SyncError('server', 'Something went wrong while syncing.', true));
     } finally {

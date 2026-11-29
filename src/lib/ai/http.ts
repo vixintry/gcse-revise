@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { AIError } from './client';
+import { loadAuthConfig, makeAuthenticator, type AuthConfig, type AuthDeps } from './auth';
 import { makeLimiter } from '../rateLimit';
 
-export const limiter = makeLimiter(30, 10 * 60_000);
 const MAX_BODY = 120_000;
 
 const STATUS: Record<string, number> = {
@@ -12,13 +12,36 @@ const STATUS: Record<string, number> = {
 export const fail = (code: string, message: string, status?: number) =>
   NextResponse.json({ error: { code, message } }, { status: status ?? STATUS[code] ?? 500 });
 
-export async function readBody(req: Request): Promise<unknown | Response> {
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-  if (!limiter(ip)) return fail('rate_limited', 'Too many AI requests. Wait a few minutes.');
-  const text = await req.text();
-  if (text.length > MAX_BODY) return fail('invalid_input', 'Request is too large.', 413);
-  try { return JSON.parse(text); } catch { return fail('invalid_input', 'Request body must be JSON.'); }
+/**
+ * Everything an AI request must pass before any work is done, in this order:
+ * IP limit (cheap backstop) -> login check -> per-user limits (minute and day) -> body size -> valid JSON.
+ * Returns the parsed body, or a ready-made error response.
+ */
+export function createGuard(cfg: AuthConfig, deps?: AuthDeps & { clock?: () => number }) {
+  const authenticate = makeAuthenticator(cfg, deps);
+  const clock = deps?.clock;
+  // Behind a shared network many people look like one IP, so the IP limit is generous once logins are required.
+  const ipLimit = makeLimiter(cfg.mode === 'required' ? 120 : 30, 10 * 60_000, clock);
+  const userMinute = makeLimiter(cfg.perMinute, 60_000, clock);
+  const userDay = makeLimiter(cfg.perDay, 24 * 60 * 60_000, clock);
+
+  return async function readBody(req: Request): Promise<unknown | Response> {
+    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+    if (!ipLimit(ip)) return fail('rate_limited', 'Too many AI requests. Wait a few minutes.');
+
+    const auth = await authenticate(req);
+    if (!auth.ok) return fail(auth.code, auth.message, auth.status);
+    if (!userMinute(auth.userId)) return fail('rate_limited', 'Too many AI requests in a minute. Wait a moment.');
+    if (!userDay(auth.userId)) return fail('rate_limited', 'You have reached today\'s AI limit. It resets over the next 24 hours.');
+
+    const text = await req.text();
+    if (text.length > MAX_BODY) return fail('invalid_input', 'Request is too large.', 413);
+    try { return JSON.parse(text); } catch { return fail('invalid_input', 'Request body must be JSON.'); }
+  };
 }
+
+const guard = createGuard(loadAuthConfig());
+export const readBody = (req: Request): Promise<unknown | Response> => guard(req);
 
 export function handleError(e: unknown) {
   if (e instanceof AIError) return fail(e.code, e.message);

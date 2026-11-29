@@ -1,3 +1,4 @@
+import { createClock } from '@/lib/clock';
 import { AppDB, type SyncTable } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
 import { SyncError, type PushRow, type Remote, type RemoteRow } from '@/lib/sync/remote';
@@ -8,6 +9,10 @@ type Stored = RemoteRow & { user: string };
 export class FakeCloud {
   rows: Stored[] = [];
   clock = Date.parse('2026-11-22T10:00:00Z');
+  /** the true time, as the cloud sees it. Device clocks are derived from this plus their own error. */
+  realNow = Date.parse('2026-11-22T10:00:00Z');
+  /** pretend the server-time database function (migration 0002) is not installed */
+  clockFnMissing = false;
   online = true;
   pushBudget: number | null = null;
   pushes = 0;
@@ -19,10 +24,11 @@ export class FakeCloud {
     return this.rows.filter((r) => r.user === user && (r as any).table === table && (!opts.live || r.deleted_at == null)).length;
   }
 
-  remote(user = 'user-1'): Remote {
+  remote(user = 'user-1', skewMs = 0): Remote {
     const guard = () => { if (!this.online) throw new SyncError('offline', 'offline', true); };
     return {
       userId: async () => { guard(); return user; },
+      clockOffsetMs: async () => { guard(); if (this.clockFnMissing) throw new SyncError('setup_needed', 'missing'); return -skewMs; },
       pull: async (table, since, offset, limit) => {
         guard(); this.pulls++;
         return this.rows
@@ -47,8 +53,10 @@ export class FakeCloud {
 }
 
 let n = 0;
-export function device(cloud: FakeCloud, user = 'user-1') {
+/** One simulated device. `skewMs` is how wrong its clock is (positive = fast). */
+export function device(cloud: FakeCloud, user = 'user-1', skewMs = 0) {
+  const clock = createClock(() => cloud.realNow + skewMs);
   const db = new AppDB(`dev-${++n}`);
-  return { db, repo: makeRepo(db), remote: cloud.remote(user) };
+  return { db, clock, repo: makeRepo(db, clock), remote: cloud.remote(user, skewMs) };
 }
 export type Device = ReturnType<typeof device>;

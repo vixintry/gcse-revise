@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AIError, chat, realDeps, type AIConfig, type ChatMessage, type Deps } from './client';
 import { validateCards, type CandidateCard, type Rejected } from './validate';
+import { verifyCards } from './verify';
 
 export const SOURCE_MIN = 40;
 export const SOURCE_MAX = 20_000;
@@ -15,6 +16,8 @@ export interface GenerateOptions {
   detail: 'auto' | 'concise' | 'detailed';
   /** 'auto' = the AI chooses how many cards the material needs (max AUTO_MAX) */
   count: number | 'auto';
+  /** second AI pass that checks each answer against the notes (default true) */
+  verify?: boolean;
 }
 
 const Response = z.object({ cards: z.array(z.unknown()) });
@@ -75,7 +78,11 @@ function parse(content: string): { cards: unknown[] } | string {
   return r.success ? r.data : 'JSON did not contain a "cards" array';
 }
 
-export interface GenerateResult { cards: CandidateCard[]; rejected: Rejected[]; repaired: boolean }
+export interface GenerateResult {
+  cards: CandidateCard[]; rejected: Rejected[]; repaired: boolean;
+  /** 'done' = every card was checked, 'skipped' = turned off, 'failed' = the check could not run (cards are only quote-checked) */
+  verification: 'done' | 'skipped' | 'failed';
+}
 
 export async function generateCards(source: string, opts: GenerateOptions, config: AIConfig, deps: Deps = realDeps): Promise<GenerateResult> {
   const text = source.trim();
@@ -103,5 +110,11 @@ export async function generateCards(source: string, opts: GenerateOptions, confi
   }
 
   const { cards, rejected } = validateCards(parsed.cards.slice(0, opts.count === 'auto' ? AUTO_MAX : opts.count), text);
-  return { cards, rejected, repaired };
+  if (opts.verify === false || !cards.length) return { cards, rejected, repaired, verification: 'skipped' };
+  try {
+    return { cards: await verifyCards(text, cards, config, deps), rejected, repaired, verification: 'done' };
+  } catch {
+    // The check is an extra safeguard: if it cannot run, the cards are still returned (marked unchecked), never lost.
+    return { cards, rejected, repaired, verification: 'failed' };
+  }
 }

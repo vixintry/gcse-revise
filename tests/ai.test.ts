@@ -22,7 +22,7 @@ function deps(...responses: (Response | Error | (() => Promise<Response>))[]) {
 }
 
 const SOURCE = 'The nucleus controls the activities of the cell and contains genetic material in the form of DNA.';
-const opts: GenerateOptions = { subject: 'Biology', examBoard: 'AQA', difficulty: 'medium', detail: 'concise', count: 5 };
+const opts: GenerateOptions = { subject: 'Biology', examBoard: 'AQA', difficulty: 'medium', detail: 'concise', count: 5, verify: false };
 const cardsJson = JSON.stringify({ cards: [{ front: 'What does the nucleus control in a cell?', back: 'Its activities', source_quote: 'The nucleus controls the activities of the cell' }] });
 
 describe('chat retries', () => {

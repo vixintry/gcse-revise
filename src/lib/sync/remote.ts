@@ -17,6 +17,8 @@ export interface Remote {
   userId(): Promise<string>;
   pull(table: SyncTable, since: string | null, offset: number, limit: number): Promise<RemoteRow[]>;
   push(table: SyncTable, rows: PushRow[], mode: 'merge' | 'ignore'): Promise<void>;
+  /** server time minus this device's clock, in ms (optional: older database setups do not have it) */
+  clockOffsetMs?(): Promise<number>;
 }
 
 export interface Session { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email?: string } }
@@ -91,6 +93,21 @@ export class SupabaseRemote implements Remote {
   }
 
   async userId(): Promise<string> { return (await this.validSession()).user.id; }
+
+  /** A valid access token for calling this app's own server (AI features), or null when signed out. */
+  async accessToken(): Promise<string | null> {
+    try { return (await this.validSession()).access_token; } catch { return null; }
+  }
+
+  /** How far this device's clock is from the cloud's (server minus device). Needs migration 0002. */
+  async clockOffsetMs(): Promise<number> {
+    const t0 = this.now();
+    const res = await this.request('/rest/v1/rpc/server_time', { method: 'POST', body: '{}' }, true);
+    const t1 = this.now();
+    const server = Number(await res.json().catch(() => NaN));
+    if (!Number.isFinite(server)) throw new SyncError('server', 'Unexpected response from the cloud.', true);
+    return server - (t0 + t1) / 2;
+  }
 
   // ---------- HTTP ----------
   /** One request with consistent error mapping. `auth` adds the signed-in user's token and retries once after a refresh. */

@@ -8,6 +8,7 @@ import path from 'node:path';
  * Supabase already provides auth.users, auth.uid() and the anon/authenticated roles; small stand-ins are created here.
  */
 const migration = fs.readFileSync(path.resolve(__dirname, '../supabase/migrations/0001_cloud_sync.sql'), 'utf8');
+const migration2 = fs.readFileSync(path.resolve(__dirname, '../supabase/migrations/0002_server_time.sql'), 'utf8');
 const A = 'aaaaaaaa-0000-0000-0000-000000000001', B = 'bbbbbbbb-0000-0000-0000-000000000002';
 const UPSERT = 'on conflict (user_id, id) do update set updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, data = excluded.data';
 let db: PGlite;
@@ -31,6 +32,7 @@ beforeAll(async () => {
     insert into auth.users values ('${A}'), ('${B}');
   `);
   await db.exec(migration);
+  await db.exec(migration2);
   await as(A, () => db.exec(`insert into public.cards (id, updated_at, data) values ('c1', 100, '{"front":"a"}')`));
   await as(B, () => db.exec(`insert into public.cards (id, updated_at, data) values ('c1', 100, '{"front":"b"}')`));
 }, 60_000);
@@ -85,5 +87,13 @@ describe('cloud schema', () => {
   it('rejects empty ids and oversized records', async () => {
     expect(await fails(() => as(A, () => db.exec(`insert into public.decks (id, updated_at, data) values ('', 1, '{}')`)))).toBe(true);
     expect(await fails(() => as(A, () => db.exec(`insert into public.decks (id, updated_at, data) values ('big', 1, '${JSON.stringify({ x: 'y'.repeat(250000) })}')`)))).toBe(true);
+  });
+  it('gives signed-in users the server time (migration 0002), can be run twice, and refuses signed-out users', async () => {
+    await db.exec(migration2);
+    const before = Date.now();
+    const r = await as(A, () => db.query<{ t: string }>('select public.server_time() t'));
+    const t = Number(r.rows[0].t);
+    expect(Math.abs(t - before)).toBeLessThan(5000);
+    expect(await fails(async () => { await db.exec('set role anon'); try { await db.query('select public.server_time()'); } finally { await db.exec('reset role'); } })).toBe(true);
   });
 });

@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { isDuplicate } from '@/lib/ai/validate';
 import { SOURCE_MAX } from '@/lib/ai/generate';
 import type { Deck } from '@/lib/db';
+import { postAI } from '@/lib/aiClient';
 
-interface Candidate { front: string; back: string; topic: string; sourceQuote: string; supported: boolean; warnings: string[]; selected: boolean; duplicate: boolean }
+interface Candidate { front: string; back: string; topic: string; sourceQuote: string; supported: boolean; verification: 'supported' | 'partly' | 'unsupported' | 'unchecked'; verificationNote?: string; warnings: string[]; selected: boolean; duplicate: boolean }
 
 export function GeneratePanel({ deck, existingFronts, onAdd }: {
   deck: Deck;
@@ -14,6 +15,7 @@ export function GeneratePanel({ deck, existingFronts, onAdd }: {
   const draftKey = `draft:${deck.id}`;
   const [source, setSource] = useState('');
   const [opts, setOpts] = useState({ count: 'auto', difficulty: 'auto', detail: 'auto' });
+  const [verify, setVerify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -44,19 +46,17 @@ export function GeneratePanel({ deck, existingFronts, onAdd }: {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 90_000);
     try {
-      const res = await fetch('/api/generate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-        body: JSON.stringify({ source, subject: deck.subject, examBoard: deck.examBoard, difficulty: opts.difficulty, detail: opts.detail, count: opts.count === 'auto' ? 'auto' : Number(opts.count) }),
-      });
+      const res = await postAI('/api/generate', { source, subject: deck.subject, examBoard: deck.examBoard, difficulty: opts.difficulty, detail: opts.detail, count: opts.count === 'auto' ? 'auto' : Number(opts.count), verify }, ctrl.signal);
       const data = await res.json().catch(() => null);
       if (!res.ok) { setError(data?.error?.message ?? `Card generation failed (${res.status}). You can still add cards by hand.`); return; }
       const cards: Candidate[] = (data.cards as Omit<Candidate, 'selected' | 'duplicate'>[]).map((c) => {
         const duplicate = isDuplicate(c.front, existingFronts);
-        return { ...c, duplicate, selected: c.supported && !duplicate };
+        return { ...c, duplicate, selected: c.supported && !duplicate && c.verification !== 'partly' && c.verification !== 'unsupported' };
       });
       setResults(cards);
       setRejected((data.rejected as { reason: string }[]).map((r) => r.reason));
       if (data.repaired) setNotice('The first AI response was malformed and was repaired automatically. Check the cards carefully.');
+      else if (data.verification === 'failed') setNotice('The answer check could not run, so these cards were only checked for matching quotes. Read each answer against your notes before keeping it.');
     } catch (e) {
       setError(e instanceof Error && e.name === 'AbortError' ? 'Generation timed out. Try less text.' : 'Could not reach the server. Check your connection. Your text is saved, and revision still works.');
     } finally { clearTimeout(timer); inFlight.current = false; setBusy(false); }
@@ -66,7 +66,7 @@ export function GeneratePanel({ deck, existingFronts, onAdd }: {
     const chosen = (results ?? []).filter((c) => c.selected && c.front.trim() && c.back.trim());
     if (!chosen.length) return;
     try {
-      await onAdd(chosen.map((c) => ({ front: c.front, back: c.back, topic: c.topic, sourceQuote: c.sourceQuote, unverified: !c.supported })));
+      await onAdd(chosen.map((c) => ({ front: c.front, back: c.back, topic: c.topic, sourceQuote: c.sourceQuote, unverified: !c.supported || c.verification === 'partly' || c.verification === 'unsupported' })));
       setNotice(`Added ${chosen.length} card${chosen.length === 1 ? '' : 's'} to ${deck.name}.`);
       setResults(null); setSource('');
     } catch { setError('Could not save the cards to this device. Nothing was added. Your preview is still here.'); }
@@ -85,6 +85,7 @@ export function GeneratePanel({ deck, existingFronts, onAdd }: {
         <div><label htmlFor="cnt">Number of cards</label><select id="cnt" value={opts.count} onChange={(e) => setOpts({ ...opts, count: e.target.value })}><option value="auto">Auto (AI decides)</option>{[5, 8, 10, 12, 15, 20, 25, 30].map((n) => <option key={n} value={String(n)}>{n}</option>)}</select></div>
         <div><label htmlFor="dif">Difficulty</label><select id="dif" value={opts.difficulty} onChange={(e) => setOpts({ ...opts, difficulty: e.target.value })}><option value="auto">Auto (mixed)</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></div>
         <div><label htmlFor="det">Answer detail</label><select id="det" value={opts.detail} onChange={(e) => setOpts({ ...opts, detail: e.target.value })}><option value="auto">Auto (AI decides)</option><option value="concise">Concise</option><option value="detailed">Detailed</option></select></div>
+        <div><label htmlFor="ver">Answer check</label><label className="row" style={{ margin: 0, color: 'inherit', minHeight: 40 }}><input id="ver" type="checkbox" style={{ width: 'auto' }} checked={verify} onChange={(e) => setVerify(e.target.checked)} /> Double-check answers against my notes (slower)</label></div>
         <div><label htmlFor="file">Or load a .txt / .md file</label><input id="file" type="file" accept=".txt,.md,text/plain,text/markdown" onChange={onFile} /></div>
       </div>
       <div className="row">
@@ -108,11 +109,15 @@ export function GeneratePanel({ deck, existingFronts, onAdd }: {
                   <label className="row" style={{ margin: 0, color: 'inherit' }}><input type="checkbox" style={{ width: 'auto' }} checked={c.selected} onChange={(e) => patch(i, { selected: e.target.checked })} /> Keep</label>
                   <span className="row">
                     {!c.supported && <span className="badge warn">Unverified: quote not found in your text</span>}
+                    {c.verification === 'supported' && <span className="badge">Answer checked against your notes</span>}
+                    {c.verification === 'partly' && <span className="badge warn">Answer only partly supported by your notes</span>}
+                    {c.verification === 'unsupported' && <span className="badge warn">Answer not supported by your notes</span>}
                     {c.duplicate && <span className="badge warn">Similar card already in this deck</span>}
                   </span>
                 </div>
                 <input aria-label="Question" value={c.front} onChange={(e) => patch(i, { front: e.target.value })} />
                 <textarea aria-label="Answer" rows={2} value={c.back} onChange={(e) => patch(i, { back: e.target.value })} />
+                {c.verificationNote && c.verification !== 'supported' && <div className="small muted">Why: {c.verificationNote}</div>}
                 {c.sourceQuote && <div className="small muted">Source: “{c.sourceQuote}”</div>}
               </li>
             ))}

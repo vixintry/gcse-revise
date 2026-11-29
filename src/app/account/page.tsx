@@ -62,6 +62,9 @@ export default function AccountPage() {
             <div className="stat"><b>{snap.state === 'syncing' ? '…' : snap.pending}</b><span>changes not in the cloud yet</span></div>
             <div className="stat"><b style={{ fontSize: '1.05rem' }}>{when(snap.lastSyncAt)}</b><span>last successful sync</span></div>
           </div>
+          {Math.abs(snap.clockOffsetMs ?? 0) > 30_000 && (
+            <div className="banner warn" role="status">Your device clock is about {Math.max(1, Math.round(Math.abs(snap.clockOffsetMs!) / 60_000))} minute{Math.round(Math.abs(snap.clockOffsetMs!) / 60_000) === 1 ? '' : 's'} {snap.clockOffsetMs! < 0 ? 'fast' : 'slow'}. Retain corrects for this automatically when it saves changes, but fixing your device's date and time is still a good idea.</div>
+          )}
           {snap.state === 'idle' && snap.pending === 0 && <div className="banner warn" role="status">Everything on this device is also saved in the cloud.</div>}
           {snap.state === 'offline' && <div className="banner warn" role="status">You're offline. Your work is saved on this device and will upload automatically when you're back online.</div>}
           {snap.message && snap.state !== 'offline' && <div className="banner err" role="alert">{snap.message}</div>}

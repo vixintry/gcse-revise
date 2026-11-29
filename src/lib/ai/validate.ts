@@ -11,6 +11,8 @@ const RawCard = z.object({
   topic: z.string().default(''),
 });
 
+export type Verdict = 'supported' | 'partly' | 'unsupported' | 'unchecked';
+
 export interface CandidateCard {
   front: string;
   back: string;
@@ -18,6 +20,9 @@ export interface CandidateCard {
   topic: string;
   /** false = the quote could not be found in the user's text. Treat as unverified. */
   supported: boolean;
+  /** second-pass check of the ANSWER against the notes ('unchecked' = not run or no verdict) */
+  verification: Verdict;
+  verificationNote?: string;
   warnings: string[];
 }
 export interface Rejected { reason: string; front?: string }
@@ -77,7 +82,7 @@ export function validateCards(rawCards: unknown[], source: string): { cards: Can
     const nq = normalise(quote);
     const supported = nq.length >= 8 && normSource.includes(nq);
     if (!supported) warnings.push(quote ? 'Source quote not found in your text. Check this card against your notes.' : 'No source quote given. Check this card against your notes.');
-    cards.push({ front, back, topic: parsed.data.topic.trim().slice(0, 60), sourceQuote: quote.slice(0, LIMITS.quoteMax), supported, warnings });
+    cards.push({ front, back, topic: parsed.data.topic.trim().slice(0, 60), sourceQuote: quote.slice(0, LIMITS.quoteMax), supported, verification: 'unchecked', warnings });
   }
   return { cards, rejected };
 }

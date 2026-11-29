@@ -1,5 +1,6 @@
 import type { AppDB, SyncTable } from './../db';
 import { deletionWins, mergeRecord } from './merge';
+import { systemClock, type Clock } from '../clock';
 import { SyncError, type Remote, type RemoteRow } from './remote';
 import { SYNC_TABLES, fingerprint, fromData, toData, updatedOf } from './serialize';
 
@@ -13,15 +14,30 @@ export interface SyncReport { pulled: number; pushed: number; deleted: number; a
  * One full sync: pull (and merge) first, then push. Pulling first means what we push already includes other devices' changes.
  * Safe to run repeatedly and safe to interrupt: every step is idempotent and progress is saved as it goes.
  */
-export async function syncOnce(db: AppDB, remote: Remote, nowMs = Date.now()): Promise<SyncReport> {
+export async function syncOnce(db: AppDB, remote: Remote, nowMs?: number, clock: Clock = systemClock): Promise<SyncReport> {
   const uid = await remote.userId();
   await ensureAccount(db, uid);
+  await learnClockOffset(db, remote, clock);
   let pulled = 0, pushed = 0;
   for (const t of SYNC_TABLES) pulled += await pullTable(db, remote, t);
   for (const t of SYNC_TABLES) pushed += await pushTable(db, remote, t);
   const deleted = await pushTombstones(db, remote);
-  await db.meta.put({ key: 'lastSyncAt', value: nowMs });
-  return { pulled, pushed, deleted, at: nowMs };
+  const at = nowMs ?? clock.now();
+  await db.meta.put({ key: 'lastSyncAt', value: at });
+  return { pulled, pushed, deleted, at };
+}
+
+/** Measure this device's clock against the cloud's. Being offline stops the sync; a missing setup step does not. */
+async function learnClockOffset(db: AppDB, remote: Remote, clock: Clock): Promise<void> {
+  if (!remote.clockOffsetMs) return;
+  try {
+    const off = await remote.clockOffsetMs();
+    clock.setOffset(off);
+    await db.meta.put({ key: 'clockOffset', value: clock.offset() });
+  } catch (e) {
+    if (e instanceof SyncError && e.code === 'offline') throw e;
+    // The server-time function may not be installed (migration 0002). Sync still works, just without clock correction.
+  }
 }
 
 /** Number of local changes not yet confirmed in the cloud. */

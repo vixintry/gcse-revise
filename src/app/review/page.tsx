@@ -9,6 +9,7 @@ import type { Grade } from '@/lib/scheduler/fsrs';
 import { Rich } from '@/components/Rich';
 import { relevantMemories } from '@/lib/learning/misconceptions';
 import type { Memory } from '@/lib/db';
+import { postAI } from '@/lib/aiClient';
 
 type AIState = { kind: string; text?: string; verdict?: string; error?: string; loading?: boolean } | null;
 
@@ -104,10 +105,7 @@ function Review() {
     const deck = decks.get(card.deckId);
     setAi({ kind: mode, loading: true });
     try {
-      const res = await fetch('/api/tutor', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60_000),
-        body: JSON.stringify({ mode, front: card.front, back: card.back, subject: deck?.subject, examBoard: deck?.examBoard, userAnswer: answer || undefined, question: question || undefined, learningContext: relevantMemories(memories, card.topic, deck?.name) }),
-      });
+      const res = await postAI('/api/tutor', { mode, front: card.front, back: card.back, subject: deck?.subject, examBoard: deck?.examBoard, userAnswer: answer || undefined, question: question || undefined, learningContext: relevantMemories(memories, card.topic, deck?.name) }, AbortSignal.timeout(60_000));
       const data = await res.json().catch(() => null);
       if (!res.ok) setAi({ kind: mode, error: data?.error?.message ?? 'The AI is unavailable. Carry on revising without it.' });
       else setAi({ kind: mode, text: data.text, verdict: data.check?.verdict });

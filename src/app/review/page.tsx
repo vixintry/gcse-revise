@@ -238,6 +238,7 @@ function Review() {
           </div>
           <div className="row">
             <button className="btn sm" onClick={() => askAI('explain')} disabled={ai?.loading}>Explain</button>
+            <button className="btn sm" onClick={skipCurrentCard}>Skip without rating</button>
             {answer.trim() && <button className="btn sm" onClick={() => askAI('check')} disabled={ai?.loading}>Check my answer with AI</button>}
             <button className="btn sm" onClick={onUndo} disabled={!session.steps.length}>Undo <kbd>Z</kbd></button>
           </div>

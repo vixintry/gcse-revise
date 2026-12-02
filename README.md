@@ -21,6 +21,7 @@ Put a key in `.env.local`: `OPENAI_API_KEY`, plus `OPENAI_MODEL` and `OPENAI_BAS
 3. Open **Project Settings -> API** (or the **API Keys** tile on the project home). Copy the project URL and the **public** key (called "publishable" or "anon"). Never use the secret / service_role key.
 4. Also run `supabase/migrations/0002_server_time.sql` the same way (it lets each device measure its clock against the cloud's).
 5. Put them in `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then restart `npm run dev`.
+6. Run `supabase/migrations/0003_nested_folders.sql` too if you use nested folders with cloud sync. This adds the folder table; without it, local-only folder organisation still works, but cloud sync needs the migration.
 6. Click the badge in the top bar, create an account (or sign in), and the badge turns to "In the cloud". Sign in on another device or browser to get the same data.
 
 If sign-up says to confirm your email, click the link in the email, then sign in. To skip that step, turn off "Confirm email" in the Supabase Auth settings.
@@ -77,3 +78,7 @@ Paste notes (or load a .txt/.md file) and choose the number of cards, difficulty
 - `npm audit` flags a PostCSS advisory bundled inside Next 15 (build-time CSS processing; this app only processes its own CSS). Upgrading to Next 16 would fix it but was not attempted.
 - TypeScript is pinned to 6.0.3 because Next 15 does not support TypeScript 7. Dependency versions are pinned exactly in `package.json`.
 - The UI has had only light manual testing in one browser.
+
+## Organising decks
+
+The library supports nested folders. Create a subject folder (for example, Physics), create topic folders inside it, and place decks inside any folder. Folders and decks can be renamed or moved; deleting a folder moves its contents to the parent rather than deleting cards. Starting revision from a folder includes due cards from its nested folders and decks. During a session, **Browse cards** opens a scrollable list: jump to an upcoming card, preview a completed/skipped card, or skip the current card without changing its schedule. Skips are session-only and can be undone.

@@ -63,7 +63,7 @@ function Review() {
         setMemories(await db.memories.toArray().catch(() => []));
         setCards(new Map(all.map((c) => [c.id, c])));
         setDecks(new Map(ds.map((d) => [d.id, d])));
-        setSession(buildSession(all.map((c) => ({ id: c.id, deckId: c.deckId, createdAt: c.createdAt, fsrs: c.fsrs })), { now: new Date(), newLimit, maxCards: 60, mode }));
+        setSession(buildSession(all.map((c) => ({ id: c.id, deckId: c.deckId, createdAt: c.createdAt, fsrs: c.fsrs })), { now: new Date(), newLimit, maxCards: folderId ? all.length : 60, mode }));
         setPhase('ready');
       } catch { setPhase('error'); }
     })();
@@ -170,11 +170,11 @@ function Review() {
     return (
       <div className="panel stack study">
         <h1>Session complete</h1>
-        <p>{session.total} card{session.total === 1 ? '' : 's'} done. You recalled {ok} of {first.length} first time{first.length ? ` (${Math.round((100 * ok) / first.length)}%)` : ''}.</p>
+        <p>{session.done.length} of {session.total} cards completed; {session.skipped.length} skipped. You recalled {ok} of {first.length} rated cards first time{first.length ? ` (${Math.round((100 * ok) / first.length)}%)` : ''}.</p>
         <p className="muted small">Your progress is saved on this device. Cards you struggled with will come back sooner.</p>
         <div className="row">
           <Link className="btn primary" href="/">Dashboard</Link>
-          <button className="btn" onClick={onUndo}>Undo last rating</button>
+          <button className="btn" onClick={onUndo}>Undo last action</button>
         </div>
       </div>
     );

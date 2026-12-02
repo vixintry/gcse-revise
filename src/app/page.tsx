@@ -139,6 +139,7 @@ export default function Dashboard() {
           decks={decks}
           cards={cards}
           onMoveDeck={(id, folderId) => makeRepo(getDB()).moveDeck(id, folderId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move deck'))}
+          onRenameDeck={(id, name) => makeRepo(getDB()).renameDeck(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename deck'))}
           onMoveFolder={(id, parentId) => makeRepo(getDB()).moveFolder(id, parentId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move folder'))}
           onRenameFolder={(id, name) => makeRepo(getDB()).renameFolder(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename folder'))}
           onDeleteFolder={(id, name) => { if (confirm('Delete "' + name + '"? Its contents will be moved to its parent, not deleted.')) makeRepo(getDB()).deleteFolder(id).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not delete folder')); }}

@@ -101,12 +101,12 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
   };
 }
 
-/** Move a queued card to the front, or add an unscheduled card to this session. */
-export function jumpTo(session: Session, cardId: string, isNew = false): Session {
+/** Move a queued card to the front, or add a valid library card to this session. */
+export function jumpTo(session: Session, cardId: string, isNew = false, allowAdd = isNew): Session {
   const index = session.queue.indexOf(cardId);
   if (index === 0) return session;
   if (index > 0) return { ...session, queue: [cardId, ...session.queue.slice(0, index), ...session.queue.slice(index + 1)] };
-  if (session.done.includes(cardId) || session.skipped.includes(cardId)) return session;
+  if (!allowAdd || session.done.includes(cardId) || session.skipped.includes(cardId)) return session;
   const order = session.order.includes(cardId) ? session.order : [...session.order, cardId];
   return {
     ...session,

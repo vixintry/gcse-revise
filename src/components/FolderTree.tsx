@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import type { CardRec, Deck, Folder } from '@/lib/db';
 
 type Props = {
@@ -14,9 +15,11 @@ type Props = {
 
 export function FolderTree(props: Props) {
   const { folders, decks, cards } = props;
-  const pathOf = (id: string): string => {
+  const pathOf = (id: string, seen = new Set<string>()): string => {
+    if (seen.has(id)) return '[folder cycle]';
+    seen.add(id);
     const f = folders.find((x) => x.id === id);
-    return f ? (f.parentId ? pathOf(f.parentId) + ' / ' : '') + f.name : '';
+    return f ? (f.parentId ? pathOf(f.parentId, seen) + ' / ' : '') + f.name : '';
   };
   const descendants = (id: string): Set<string> => {
     const result = new Set([id]);
@@ -40,7 +43,7 @@ export function FolderTree(props: Props) {
       </div>
     </li>;
   };
-  const folderNode = (folder: Folder): React.ReactNode => {
+  const folderNode = (folder: Folder): ReactNode => {
     const blocked = descendants(folder.id);
     return <li key={folder.id} className="folder-node">
       <div className="row between folder-heading">

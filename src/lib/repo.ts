@@ -39,8 +39,11 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
       if (!folder) throw new Error('Folder does not exist');
       if (parentId && !(await db.folders.get(parentId))) throw new Error('Destination folder does not exist');
       let ancestor = parentId;
+      const visited = new Set<string>();
       while (ancestor) {
         if (ancestor === id) throw new Error('A folder cannot be moved inside itself or one of its descendants');
+        if (visited.has(ancestor)) throw new Error('The existing folder tree contains a cycle');
+        visited.add(ancestor);
         ancestor = (await db.folders.get(ancestor))?.parentId;
       }
       await db.folders.update(id, { parentId, updatedAt: now.getTime(), dirty: DIRTY });

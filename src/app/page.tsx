@@ -120,7 +120,7 @@ export default function Dashboard() {
 
       <section className="panel stack">
         <h2>Library</h2>
-        <p className="small muted">Create folders inside folders, move decks between them, and revise everything inside a folder in one session.</p>
+        <p className="small muted">Create folders inside folders, move decks between them, and revise due cards across every nested deck in a folder.</p>
         {folderError && <div className="banner err" role="alert">{folderError}</div>}
         <form className="row" onSubmit={async (e) => {
           e.preventDefault(); setFolderError(null);
@@ -151,7 +151,7 @@ export default function Dashboard() {
             <div style={{ flex: 1, minWidth: 120 }}><label htmlFor="ds">Subject</label><input id="ds" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Biology" maxLength={60} /></div>
             <div style={{ flex: 1, minWidth: 100 }}><label htmlFor="db">Exam board</label><input id="db" value={form.examBoard} onChange={(e) => setForm({ ...form, examBoard: e.target.value })} placeholder="AQA" maxLength={40} /></div>
           </div>
-          <div><label htmlFor="df">Folder</label><select id="df" value={form.folderId} onChange={(e) => setForm({ ...form, folderId: e.target.value })}><option value="">Unfiled (root)</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></div>
+          <div><label htmlFor="df">Folder</label><select id="df" value={form.folderId} onChange={(e) => setForm({ ...form, folderId: e.target.value })}><option value="">Unfiled (root)</option>{folders.map((f) => <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>)}</select></div>
           {formError && <div className="banner err" role="alert">{formError}</div>}
           <button className="btn primary" type="submit">Create deck</button>
         </form>

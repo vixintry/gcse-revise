@@ -1,4 +1,4 @@
-import { AppDB, type CardRec, type Deck, type Diagnosis, type Memory, type MisconceptionStatus, type ReviewRec, type SyncTable } from './db';
+import { AppDB, type CardRec, type Deck, type Folder, type Diagnosis, type Memory, type MisconceptionStatus, type ReviewRec, type SyncTable } from './db';
 import { RULES, deriveMemories, reconcile } from './learning/misconceptions';
 import { newFsrsCard, scheduleCard, type Grade } from './scheduler/fsrs';
 import { systemClock, type Clock } from './clock';
@@ -17,11 +17,62 @@ const tomb = (table: SyncTable, id: string, deletedAt: number) => ({ key: `${tab
  */
 export function makeRepo(db: AppDB, clock: Clock = systemClock) {
   const repo = {
-    async createDeck(input: { name: string; subject?: string; examBoard?: string }, now = new Date(clock.now())): Promise<Deck> {
+    async createFolder(input: { name: string; parentId?: string }, now = new Date(clock.now())): Promise<Folder> {
+      const name = input.name.trim();
+      if (!name) throw new Error('Folder name is required');
+      if (input.parentId && !(await db.folders.get(input.parentId))) throw new Error('Parent folder does not exist');
+      const t = now.getTime();
+      const folder: Folder = { id: uid(), name, parentId: input.parentId, createdAt: t, updatedAt: t, dirty: DIRTY };
+      await db.folders.add(folder);
+      return folder;
+    },
+
+    async renameFolder(id: string, nameInput: string, now = new Date(clock.now())): Promise<void> {
+      const name = nameInput.trim();
+      if (!name) throw new Error('Folder name is required');
+      if (!(await db.folders.get(id))) throw new Error('Folder does not exist');
+      await db.folders.update(id, { name, updatedAt: now.getTime(), dirty: DIRTY });
+    },
+
+    async moveFolder(id: string, parentId?: string, now = new Date(clock.now())): Promise<void> {
+      const folder = await db.folders.get(id);
+      if (!folder) throw new Error('Folder does not exist');
+      if (parentId && !(await db.folders.get(parentId))) throw new Error('Destination folder does not exist');
+      let ancestor = parentId;
+      while (ancestor) {
+        if (ancestor === id) throw new Error('A folder cannot be moved inside itself or one of its descendants');
+        ancestor = (await db.folders.get(ancestor))?.parentId;
+      }
+      await db.folders.update(id, { parentId, updatedAt: now.getTime(), dirty: DIRTY });
+    },
+
+    async moveDeck(deckId: string, folderId?: string, now = new Date(clock.now())): Promise<void> {
+      if (!(await db.decks.get(deckId))) throw new Error('Deck does not exist');
+      if (folderId && !(await db.folders.get(folderId))) throw new Error('Destination folder does not exist');
+      await db.decks.update(deckId, { folderId, updatedAt: now.getTime(), dirty: DIRTY });
+    },
+
+    /** Delete only this folder; keep its contents by moving them into its parent. */
+    async deleteFolder(id: string, now = new Date(clock.now())): Promise<void> {
+      const folder = await db.folders.get(id);
+      if (!folder) return;
+      const [allFolders, allDecks] = await Promise.all([db.folders.toArray(), db.decks.toArray()]);
+      const t = now.getTime();
+      await db.transaction('rw', db.folders, db.decks, db.tombstones, async () => {
+        const children = allFolders.filter((f) => f.parentId === id).map((f) => ({ ...f, parentId: folder.parentId, updatedAt: t, dirty: DIRTY }));
+        const decks = allDecks.filter((d) => d.folderId === id).map((d) => ({ ...d, folderId: folder.parentId, updatedAt: t, dirty: DIRTY }));
+        if (children.length) await db.folders.bulkPut(children);
+        if (decks.length) await db.decks.bulkPut(decks);
+        await db.tombstones.put(tomb('folders', id, t));
+        await db.folders.delete(id);
+      });
+    },
+    async createDeck(input: { name: string; subject?: string; examBoard?: string; folderId?: string }, now = new Date(clock.now())): Promise<Deck> {
       const name = input.name.trim();
       if (!name) throw new Error('Deck name is required');
+      if (input.folderId && !(await db.folders.get(input.folderId))) throw new Error('That folder does not exist');
       const t = now.getTime();
-      const deck: Deck = { id: uid(), name, subject: input.subject?.trim() ?? '', examBoard: input.examBoard?.trim() ?? '', createdAt: t, updatedAt: t, dirty: DIRTY };
+      const deck: Deck = { id: uid(), name, subject: input.subject?.trim() ?? '', examBoard: input.examBoard?.trim() ?? '', folderId: input.folderId, createdAt: t, updatedAt: t, dirty: DIRTY };
       await db.decks.add(deck);
       return deck;
     },

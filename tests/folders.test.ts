@@ -22,6 +22,19 @@ describe('nested folders', () => {
     db.close();
   });
 
+
+  it('renames folders and decks without changing their contents', async () => {
+    const db = new AppDB('folders-' + ++dbNo);
+    const repo = makeRepo(db);
+    const folder = await repo.createFolder({ name: 'Science' }, days(0));
+    const deck = await repo.createDeck({ name: 'Old topic', folderId: folder.id }, days(1));
+    await repo.renameFolder(folder.id, 'Physics', days(2));
+    await repo.renameDeck(deck.id, 'Forces', days(3));
+    expect((await db.folders.get(folder.id))?.name).toBe('Physics');
+    expect(await db.decks.get(deck.id)).toMatchObject({ name: 'Forces', folderId: folder.id });
+    db.close();
+  });
+
   it('prevents moving a folder into itself or a descendant', async () => {
     const db = new AppDB('folders-' + ++dbNo);
     const repo = makeRepo(db);

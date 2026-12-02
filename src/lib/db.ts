@@ -6,9 +6,18 @@ export interface Deck {
   name: string;
   subject: string;
   examBoard: string;
+  folderId?: string;
   createdAt: number;
   updatedAt: number;
   /** 1 = changed locally and not yet confirmed in the cloud */
+  dirty?: 0 | 1;
+}
+export interface Folder {
+  id: string;
+  name: string;
+  parentId?: string;
+  createdAt: number;
+  updatedAt: number;
   dirty?: 0 | 1;
 }
 export interface CardRec {
@@ -77,12 +86,13 @@ export interface Memory {
   dirty?: 0 | 1;
 }
 
-export type SyncTable = 'decks' | 'cards' | 'reviews' | 'misconceptions' | 'memories';
+export type SyncTable = 'folders' | 'decks' | 'cards' | 'reviews' | 'misconceptions' | 'memories';
 /** A local deletion waiting to be sent to the cloud. */
 export interface Tombstone { key: string; table: SyncTable; id: string; deletedAt: number }
 export interface MetaRec { key: string; value: unknown }
 
 export class AppDB extends Dexie {
+  folders!: Table<Folder, string>;
   decks!: Table<Deck, string>;
   cards!: Table<CardRec, string>;
   reviews!: Table<ReviewRec, string>;
@@ -113,6 +123,16 @@ export class AppDB extends Dexie {
       tombstones: 'key, table',
       meta: 'key',
     }).upgrade((tx) => tx.table('decks').toCollection().modify((d: Deck) => { d.updatedAt ??= d.createdAt; }));
+    this.version(4).stores({
+      folders: 'id, parentId, dirty',
+      decks: 'id, folderId, dirty',
+      cards: 'id, deckId, due, dirty',
+      reviews: 'id, cardId, deckId, ts, sessionId, dirty',
+      misconceptions: 'id, deckId, status, dirty',
+      memories: 'id, topic, dirty',
+      tombstones: 'key, table',
+      meta: 'key',
+    });
   }
 }
 

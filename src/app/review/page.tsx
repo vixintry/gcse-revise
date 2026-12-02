@@ -124,7 +124,7 @@ function Review() {
       setQuestion('');
     } else {
       const selected = cards.get(id);
-      setSession(jumpTo(session, id, selected?.fsrs.state === State.New));
+      setSession(jumpTo(session, id, selected?.fsrs.state === State.New, Boolean(selected)));
       setPreviewId(null);
       resetCardUi();
     }

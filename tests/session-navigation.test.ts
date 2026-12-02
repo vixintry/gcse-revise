@@ -11,6 +11,16 @@ describe('study navigation', () => {
     expect(jumped.skipped).toEqual([]);
   });
 
+
+  it('adds a card outside the original queue when selected from the library browser', () => {
+    const s = createSession(['a', 'b'], []);
+    const expanded = jumpTo(s, 'c', true);
+    expect(expanded.queue).toEqual(['c', 'a', 'b']);
+    expect(expanded.order).toEqual(['a', 'b', 'c']);
+    expect(expanded.total).toBe(3);
+    expect(expanded.newIds).toEqual(['c']);
+  });
+
   it('does nothing when asked to jump to a card that is not upcoming', () => {
     const s = createSession(['a', 'b'], []);
     expect(jumpTo(s, 'missing')).toBe(s);

@@ -132,7 +132,7 @@ export default function Dashboard() {
           onRenameFolder={(id, name) => makeRepo(getDB()).renameFolder(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename folder'))}
           onDeleteFolder={(id, name) => { if (confirm('Delete "' + name + '"? Its contents will be moved to its parent, not deleted.')) makeRepo(getDB()).deleteFolder(id).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not delete folder')); }}
         />
-        <divider />
+        <hr />
         <h2>Create a deck</h2>
         <form onSubmit={createDeck} className="stack">
           <div className="row">

@@ -8,6 +8,7 @@ type Props = {
   decks: Deck[];
   cards: CardRec[];
   onMoveDeck: (deckId: string, folderId?: string) => void;
+  onRenameDeck: (deckId: string, name: string) => void;
   onMoveFolder: (folderId: string, parentId?: string) => void;
   onRenameFolder: (folderId: string, name: string) => void;
   onDeleteFolder: (folderId: string, name: string) => void;
@@ -36,6 +37,7 @@ export function FolderTree(props: Props) {
       <div><Link href={'/deck/' + d.id}><b>{d.name}</b></Link><div className="small muted">{d.subject || 'No subject'} · {own.length} cards</div></div>
       <div className="row">
         <Link className="btn sm" href={'/review?deck=' + d.id + '&mode=due'}>Revise</Link>
+        <button className="btn sm" onClick={() => { const name = window.prompt('Rename deck', d.name); if (name?.trim()) props.onRenameDeck(d.id, name); }}>Rename</button>
         <select aria-label={'Move ' + d.name + ' to folder'} value={d.folderId ?? ''} onChange={(e) => props.onMoveDeck(d.id, e.target.value || undefined)}>
           <option value="">Unfiled</option>
           {folders.map((f) => <option key={f.id} value={f.id}>{pathOf(f.id)}</option>)}

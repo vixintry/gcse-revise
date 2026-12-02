@@ -24,6 +24,7 @@ const VERDICT: Record<string, string> = { correct: 'Looks correct', partly_corre
 function Review() {
   const params = useSearchParams();
   const deckId = params.get('deck');
+  const folderId = params.get('folder');
   const mode = params.get('mode') === 'weak' ? 'weak' : 'due';
   const newLimit = Math.min(50, Math.max(0, Number(params.get('new') ?? 10) || 0));
 
@@ -47,9 +48,18 @@ function Review() {
     (async () => {
       try {
         const db = getDB();
-        let all = await db.cards.toArray();
-        if (deckId) all = all.filter((c) => c.deckId === deckId);
-        const ds = await db.decks.toArray();
+        const [allCards, ds, folderRows] = await Promise.all([db.cards.toArray(), db.decks.toArray(), db.folders.toArray()]);
+        let all = allCards;
+        if (folderId) {
+          const descendants = new Set<string>([folderId]);
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (const folder of folderRows) if (folder.parentId && descendants.has(folder.parentId) && !descendants.has(folder.id)) { descendants.add(folder.id); changed = true; }
+          }
+          const folderDeckIds = new Set(ds.filter((d) => d.folderId && descendants.has(d.folderId)).map((d) => d.id));
+          all = all.filter((c) => folderDeckIds.has(c.deckId));
+        } else if (deckId) all = all.filter((c) => c.deckId === deckId);
         setMemories(await db.memories.toArray().catch(() => []));
         setCards(new Map(all.map((c) => [c.id, c])));
         setDecks(new Map(ds.map((d) => [d.id, d])));
@@ -57,7 +67,7 @@ function Review() {
         setPhase('ready');
       } catch { setPhase('error'); }
     })();
-  }, [deckId, mode, newLimit]);
+  }, [deckId, folderId, mode, newLimit]);
 
   const resetCardUi = () => { setRevealed(false); setAnswer(''); setAi(null); setQuestion(''); };
 

@@ -196,7 +196,7 @@ function Review() {
               <div className="study-nav-list">
                 {Array.from(cards.values()).sort((a, b) => (decks.get(a.deckId)?.name ?? '').localeCompare(decks.get(b.deckId)?.name ?? '') || a.createdAt - b.createdAt).map((item, i) => {
                   const id = item.id;
-                  const status = session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id && !previewId ? 'Current' : session.queue.includes(id) ? 'Up next' : 'Not scheduled';
+                  const status = previewId === id ? 'Preview' : session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id ? 'Current' : session.queue.includes(id) ? 'Up next' : 'Not scheduled';
                   return <button key={id} type="button" className={`study-nav-item ${status === 'Current' ? 'current' : ''}`} onClick={() => selectSessionCard(id)}>
                     <span className="study-nav-number">{i + 1}</span><span className="study-nav-question">{item.front}<small className="study-nav-deck">{decks.get(item.deckId)?.name}</small></span><span className="study-nav-status">{status}</span>
                   </button>;

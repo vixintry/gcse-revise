@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { getDB, type CardRec, type Deck } from '@/lib/db';
 import { makeRepo, uid } from '@/lib/repo';
 import { buildSession, currentCardId, isFinished, jumpTo, rate, skipCurrent, undo, type Session } from '@/lib/scheduler/session';
-import type { Grade } from '@/lib/scheduler/fsrs';
+import { State, type Grade } from '@/lib/scheduler/fsrs';
 import { Rich } from '@/components/Rich';
 import { relevantMemories } from '@/lib/learning/misconceptions';
 import type { Memory } from '@/lib/db';
@@ -116,16 +116,17 @@ function Review() {
 
   function selectSessionCard(id: string) {
     if (!session) return;
-    if (session.queue.includes(id)) {
-      setSession(jumpTo(session, id));
-      setPreviewId(null);
-      resetCardUi();
-    } else {
+    if (session.done.includes(id) || session.skipped.includes(id)) {
       setPreviewId(id);
       setRevealed(true);
       setAi(null);
       setAnswer('');
       setQuestion('');
+    } else {
+      const selected = cards.get(id);
+      setSession(jumpTo(session, id, selected?.fsrs.state === State.New));
+      setPreviewId(null);
+      resetCardUi();
     }
     setNavigatorOpen(false);
   }
@@ -193,11 +194,11 @@ function Review() {
             {navigatorOpen && <div id="study-card-list" className="study-nav-panel" onMouseLeave={() => setNavigatorOpen(false)}>
               <div className="row between"><b>Cards in this session</b><button className="btn sm" type="button" onClick={() => setNavigatorOpen(false)}>Close</button></div>
               <div className="study-nav-list">
-                {session.order.map((id, i) => {
-                  const item = cards.get(id);
-                  const status = session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id && !previewId ? 'Current' : 'Up next';
+                {Array.from(cards.values()).sort((a, b) => (decks.get(a.deckId)?.name ?? '').localeCompare(decks.get(b.deckId)?.name ?? '') || a.createdAt - b.createdAt).map((item, i) => {
+                  const id = item.id;
+                  const status = session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id && !previewId ? 'Current' : session.queue.includes(id) ? 'Up next' : 'Not scheduled';
                   return <button key={id} type="button" className={`study-nav-item ${status === 'Current' ? 'current' : ''}`} onClick={() => selectSessionCard(id)}>
-                    <span className="study-nav-number">{i + 1}</span><span className="study-nav-question">{item?.front ?? 'Card unavailable'}</span><span className="study-nav-status">{status}</span>
+                    <span className="study-nav-number">{i + 1}</span><span className="study-nav-question">{item.front}<small className="study-nav-deck">{decks.get(item.deckId)?.name}</small></span><span className="study-nav-status">{status}</span>
                   </button>;
                 })}
               </div>

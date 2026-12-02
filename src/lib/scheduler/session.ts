@@ -101,11 +101,20 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
   };
 }
 
-/** Move an upcoming card to the front without changing its review schedule. */
-export function jumpTo(session: Session, cardId: string): Session {
+/** Move a queued card to the front, or add an unscheduled card to this session. */
+export function jumpTo(session: Session, cardId: string, isNew = false): Session {
   const index = session.queue.indexOf(cardId);
-  if (index <= 0) return session;
-  return { ...session, queue: [cardId, ...session.queue.slice(0, index), ...session.queue.slice(index + 1)] };
+  if (index === 0) return session;
+  if (index > 0) return { ...session, queue: [cardId, ...session.queue.slice(0, index), ...session.queue.slice(index + 1)] };
+  if (session.done.includes(cardId) || session.skipped.includes(cardId)) return session;
+  const order = session.order.includes(cardId) ? session.order : [...session.order, cardId];
+  return {
+    ...session,
+    queue: [cardId, ...session.queue],
+    order,
+    total: order.length,
+    newIds: isNew && !session.newIds.includes(cardId) ? [...session.newIds, cardId] : session.newIds,
+  };
 }
 
 /** Skip the current card for this session only. It is not rated or rescheduled. */

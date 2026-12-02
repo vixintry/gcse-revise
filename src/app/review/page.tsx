@@ -192,7 +192,7 @@ function Review() {
           <div className="study-nav">
             <button className="btn sm" type="button" aria-expanded={navigatorOpen} aria-controls="study-card-list" onClick={() => setNavigatorOpen((v) => !v)} onMouseEnter={() => setNavigatorOpen(true)}>Browse cards ▾</button>
             {navigatorOpen && <div id="study-card-list" className="study-nav-panel" onMouseLeave={() => setNavigatorOpen(false)}>
-              <div className="row between"><b>Cards in this session</b><button className="btn sm" type="button" onClick={() => setNavigatorOpen(false)}>Close</button></div>
+              <div className="row between"><b>All cards in this revision area</b><button className="btn sm" type="button" onClick={() => setNavigatorOpen(false)}>Close</button></div>
               <div className="study-nav-list">
                 {Array.from(cards.values()).sort((a, b) => (decks.get(a.deckId)?.name ?? '').localeCompare(decks.get(b.deckId)?.name ?? '') || a.createdAt - b.createdAt).map((item, i) => {
                   const id = item.id;

@@ -26,12 +26,16 @@ export interface Step {
   progressBefore: CardProgress | undefined;
   doneBefore: string[];
   commit: Grade | null;
+  kind: 'rate' | 'skip';
+  skippedBefore: string[];
 }
 export interface Session {
   queue: string[];
   newIds: string[];
   progress: Record<string, CardProgress>;
   done: string[];
+  skipped: string[];
+  order: string[];
   total: number;
   steps: Step[];
 }
@@ -41,7 +45,7 @@ export const HARD_GAP = 5;
 export const CONFIRM_GAP = 10;
 
 export function createSession(queue: string[], newIds: string[]): Session {
-  return { queue: [...queue], newIds: [...newIds], progress: {}, done: [], total: queue.length, steps: [] };
+  return { queue: [...queue], newIds: [...newIds], progress: {}, done: [], skipped: [], order: [...queue], total: queue.length, steps: [] };
 }
 
 export const currentCardId = (s: Session): string | undefined => s.queue[0];
@@ -85,7 +89,7 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
 
   const step: Step = {
     eventId, cardId, grade,
-    queueBefore: session.queue, progressBefore: prev, doneBefore: session.done, commit,
+    queueBefore: session.queue, progressBefore: prev, doneBefore: session.done, commit, kind: 'rate', skippedBefore: session.skipped,
   };
   return {
     cardId, commit,
@@ -97,6 +101,25 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
   };
 }
 
+/** Move an upcoming card to the front without changing its review schedule. */
+export function jumpTo(session: Session, cardId: string): Session {
+  const index = session.queue.indexOf(cardId);
+  if (index <= 0) return session;
+  return { ...session, queue: [cardId, ...session.queue.slice(0, index), ...session.queue.slice(index + 1)] };
+}
+
+/** Skip the current card for this session only. It is not rated or rescheduled. */
+export function skipCurrent(session: Session, eventId: string): Session {
+  const cardId = session.queue[0];
+  if (!cardId) return session;
+  const step: Step = {
+    eventId, cardId, grade: null, queueBefore: session.queue,
+    progressBefore: session.progress[cardId], doneBefore: session.done,
+    commit: null, kind: 'skip', skippedBefore: session.skipped,
+  };
+  return { ...session, queue: session.queue.slice(1), skipped: [...session.skipped, cardId], steps: [...session.steps, step] };
+}
+
 export function undo(session: Session): { session: Session; step: Step } | null {
   const step = session.steps[session.steps.length - 1];
   if (!step) return null;
@@ -105,7 +128,7 @@ export function undo(session: Session): { session: Session; step: Step } | null 
   else delete progress[step.cardId];
   return {
     step,
-    session: { ...session, queue: step.queueBefore, done: step.doneBefore, progress, steps: session.steps.slice(0, -1) },
+    session: { ...session, queue: step.queueBefore, done: step.doneBefore, skipped: step.skippedBefore, progress, steps: session.steps.slice(0, -1) },
   };
 }
 

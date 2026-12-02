@@ -113,6 +113,7 @@ kbd { font: 0.72rem var(--font); border: 1px solid var(--line); border-radius: 4
 .study-nav-number { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .study-nav-question { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.88rem; }
 .study-nav-status { color: var(--muted); font-size: 0.72rem; white-space: nowrap; }
+.study-nav-deck { display: block; color: var(--muted); font-size: 0.7rem; font-weight: 400; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (max-width: 520px) { .rates .btn small { display: none; } }

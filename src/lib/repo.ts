@@ -46,6 +46,13 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
       await db.folders.update(id, { parentId, updatedAt: now.getTime(), dirty: DIRTY });
     },
 
+    async renameDeck(deckId: string, nameInput: string, now = new Date(clock.now())): Promise<void> {
+      const name = nameInput.trim();
+      if (!name) throw new Error('Deck name is required');
+      if (!(await db.decks.get(deckId))) throw new Error('Deck does not exist');
+      await db.decks.update(deckId, { name, updatedAt: now.getTime(), dirty: DIRTY });
+    },
+
     async moveDeck(deckId: string, folderId?: string, now = new Date(clock.now())): Promise<void> {
       if (!(await db.decks.get(deckId))) throw new Error('Deck does not exist');
       if (folderId && !(await db.folders.get(folderId))) throw new Error('Destination folder does not exist');

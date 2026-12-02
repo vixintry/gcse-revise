@@ -21,6 +21,14 @@ describe('study navigation', () => {
     expect(expanded.newIds).toEqual(['c']);
   });
 
+  it('adds an existing library card that was not scheduled without marking it new', () => {
+    const s = createSession(['a', 'b'], []);
+    const expanded = jumpTo(s, 'c', false, true);
+    expect(expanded.queue).toEqual(['c', 'a', 'b']);
+    expect(expanded.order).toEqual(['a', 'b', 'c']);
+    expect(expanded.newIds).toEqual([]);
+  });
+
   it('does nothing when asked to jump to a card that is not upcoming', () => {
     const s = createSession(['a', 'b'], []);
     expect(jumpTo(s, 'missing')).toBe(s);

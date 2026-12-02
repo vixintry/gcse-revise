@@ -53,6 +53,17 @@ export default function Dashboard() {
     catch (err) { setFormError(err instanceof Error ? err.message : 'Could not create the deck'); }
   }
 
+  const folderLabel = (id: string) => {
+    const names: string[] = [];
+    let current = folders?.find((folder) => folder.id === id);
+    let guard = 0;
+    while (current && guard++ < 50) {
+      names.unshift(current.name);
+      current = current.parentId ? folders?.find((folder) => folder.id === current!.parentId) : undefined;
+    }
+    return names.join(' / ');
+  };
+
   if (!decks || !cards || !folders) return <p className="muted">Loading your library…</p>;
 
   return (
@@ -119,7 +130,7 @@ export default function Dashboard() {
           <input aria-label="New folder name" value={folderForm.name} onChange={(e) => setFolderForm({ ...folderForm, name: e.target.value })} placeholder="New folder name" maxLength={80} required />
           <select aria-label="Parent folder" value={folderForm.parentId} onChange={(e) => setFolderForm({ ...folderForm, parentId: e.target.value })}>
             <option value="">Create at root</option>
-            {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {folders.map((f) => <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>)}
           </select>
           <button className="btn" type="submit">Create folder</button>
         </form>

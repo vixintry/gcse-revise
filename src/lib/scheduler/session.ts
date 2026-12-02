@@ -21,7 +21,7 @@ export interface CardProgress {
 export interface Step {
   eventId: string;
   cardId: string;
-  grade: Grade;
+  grade: Grade | null;
   queueBefore: string[];
   progressBefore: CardProgress | undefined;
   doneBefore: string[];

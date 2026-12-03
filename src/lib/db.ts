@@ -28,6 +28,10 @@ export interface CardRec {
   sourceQuote?: string;
   /** optional topic label, used to group related cards for misconception detection */
   topic?: string;
+  /** credit line for imported material (e.g. Oak National Academy under the Open Government Licence) */
+  attribution?: string;
+  /** link to the source lesson, shown with the credit */
+  sourceUrl?: string;
   /** true when AI generated this card and its source quote could not be verified */
   unverified?: boolean;
   createdAt: number;

@@ -213,6 +213,7 @@ function Review() {
         <div className="small muted">{decks.get(card.deckId)?.name}</div>
         <div className="card-q"><Rich text={card.front} /></div>
         {revealed && <div className="card-a"><Rich text={card.back} /></div>}
+        {revealed && card.attribution && <div className="small muted">Source: {/^https:\/\//.test(card.sourceUrl ?? '') ? <a href={card.sourceUrl} target="_blank" rel="noreferrer noopener">{card.attribution}</a> : card.attribution}</div>}
         {revealed && card.unverified && <div className="small"><span className="badge warn">Unverified AI card: check it against your notes</span></div>}
       </div>
 

@@ -8,6 +8,8 @@ export const uid = (): string =>
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
+export interface NewCard { front: string; back: string; topic?: string; sourceQuote?: string; unverified?: boolean; attribution?: string; sourceUrl?: string }
+
 const DIRTY = 1 as const;
 const tomb = (table: SyncTable, id: string, deletedAt: number) => ({ key: `${table}:${id}`, table, id, deletedAt });
 
@@ -99,7 +101,7 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
 
     async addCards(
       deckId: string,
-      items: { front: string; back: string; topic?: string; sourceQuote?: string; unverified?: boolean }[],
+      items: NewCard[],
       now = new Date(clock.now()),
     ): Promise<CardRec[]> {
       const recs = items.map((it, i): CardRec => {
@@ -108,6 +110,7 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
         const fsrs = newFsrsCard(now);
         return {
           id: uid(), deckId, front, back, topic: it.topic?.trim().slice(0, 60) || undefined, sourceQuote: it.sourceQuote, unverified: it.unverified,
+          attribution: it.attribution?.slice(0, 300), sourceUrl: /^https:\/\//.test(it.sourceUrl ?? '') ? it.sourceUrl!.slice(0, 500) : undefined,
           createdAt: now.getTime() + i, updatedAt: now.getTime(), schedAt: now.getTime(), fsrs, due: fsrs.due.getTime(), dirty: DIRTY,
         };
       });

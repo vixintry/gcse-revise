@@ -3,19 +3,23 @@ import { useEffect, useRef, useState } from 'react';
 import { isDuplicate } from '@/lib/ai/validate';
 import { SOURCE_MAX } from '@/lib/ai/generate';
 import type { Deck } from '@/lib/db';
+import type { NewCard } from '@/lib/repo';
 import { postAI } from '@/lib/aiClient';
 
 interface Candidate { front: string; back: string; topic: string; sourceQuote: string; supported: boolean; verification: 'supported' | 'partly' | 'unsupported' | 'unchecked'; verificationNote?: string; warnings: string[]; selected: boolean; duplicate: boolean }
 
-export function GeneratePanel({ deck, existingFronts, onAdd }: {
+export function GeneratePanel({ deck, existingFronts, onAdd, incoming }: {
   deck: Deck;
   existingFronts: string[];
-  onAdd: (cards: { front: string; back: string; sourceQuote?: string; unverified?: boolean }[]) => Promise<void>;
+  onAdd: (cards: NewCard[]) => Promise<void>;
+  /** notes (and their credit line) sent here from the Oak lesson browser */
+  incoming?: { text: string; attribution?: string; n: number } | null;
 }) {
   const draftKey = `draft:${deck.id}`;
   const [source, setSource] = useState('');
   const [opts, setOpts] = useState({ count: 'auto', difficulty: 'auto', detail: 'auto' });
   const [verify, setVerify] = useState(true);
+  const [attribution, setAttribution] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -26,6 +30,15 @@ export function GeneratePanel({ deck, existingFronts, onAdd }: {
   // Autosave the pasted text so a refresh doesn't lose it
   useEffect(() => { try { setSource(localStorage.getItem(draftKey) ?? ''); } catch { /* ignore */ } }, [draftKey]);
   useEffect(() => { try { source ? localStorage.setItem(draftKey, source) : localStorage.removeItem(draftKey); } catch { /* ignore */ } }, [source, draftKey]);
+  useEffect(() => { if (!source) setAttribution(null); }, [source]);
+  useEffect(() => {
+    if (!incoming) return;
+    setSource(incoming.text.slice(0, SOURCE_MAX));
+    setAttribution(incoming.attribution ?? null);
+    setResults(null); setError(null);
+    setNotice('Oak lesson notes are loaded in the box above. Choose your options and press Generate cards.');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming?.n]);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -66,9 +79,9 @@ export function GeneratePanel({ deck, existingFronts, onAdd }: {
     const chosen = (results ?? []).filter((c) => c.selected && c.front.trim() && c.back.trim());
     if (!chosen.length) return;
     try {
-      await onAdd(chosen.map((c) => ({ front: c.front, back: c.back, topic: c.topic, sourceQuote: c.sourceQuote, unverified: !c.supported || c.verification === 'partly' || c.verification === 'unsupported' })));
+      await onAdd(chosen.map((c) => ({ front: c.front, back: c.back, topic: c.topic, sourceQuote: c.sourceQuote, attribution: attribution ?? undefined, unverified: !c.supported || c.verification === 'partly' || c.verification === 'unsupported' })));
       setNotice(`Added ${chosen.length} card${chosen.length === 1 ? '' : 's'} to ${deck.name}.`);
-      setResults(null); setSource('');
+      setResults(null); setSource(''); setAttribution(null);
     } catch { setError('Could not save the cards to this device. Nothing was added. Your preview is still here.'); }
   }
 

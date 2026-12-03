@@ -17,7 +17,7 @@ export function mergeRecord(table: SyncTable, local: Record<string, any> | undef
     const sched = (local.schedAt ?? 0) > (remote.schedAt ?? 0) ? local : remote;
     return {
       ...remote,
-      front: text.front, back: text.back, topic: text.topic, sourceQuote: text.sourceQuote, unverified: text.unverified, updatedAt: text.updatedAt,
+      front: text.front, back: text.back, topic: text.topic, sourceQuote: text.sourceQuote, unverified: text.unverified, attribution: text.attribution, sourceUrl: text.sourceUrl, updatedAt: text.updatedAt,
       fsrs: sched.fsrs, due: sched.due, schedAt: sched.schedAt,
     };
   }

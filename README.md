@@ -7,7 +7,7 @@ Local-first flashcard app with spaced repetition, AI card generation, knowledge-
 npm install                  # then commit the generated package-lock.json
 cp .env.example .env.local   # optional: AI key and cloud sync settings
 npm run dev                  # http://localhost:3000
-npm test                     # 207 unit/integration tests
+npm test                     # 236 unit/integration tests
 npm run typecheck && npm run build
 ```
 Revision, scheduling and card management work with no keys at all. (Windows: use `copy` instead of `cp`.)
@@ -45,6 +45,14 @@ If sign-up says to confirm your email, click the link in the email, then sign in
   - When a card leaves the queue ONE grade goes to FSRS: the worst grade of that cycle.
 - Every rating is stored as a review event with a client-generated id. Writing the same id twice is a no-op. Undo reverses both the session and the stored schedule.
 
+## Importing from Oak National Academy (optional)
+Oak publishes free lessons under the Open Government Licence v3.0. With a free API key from Oak (`OAK_API_KEY` in `.env.local`), a deck page has a **Browse lessons** panel: pick a level (GCSE or Key Stage 3), a subject, optionally an exam board, then a unit and its lessons.
+- **Make keyword cards (no AI):** one card per keyword using Oak's own definition word for word, so nothing can be invented. A term that appears in several lessons becomes one card.
+- **Use as notes for AI cards:** sends the lessons' student-facing text (outcome, key learning points, keywords, common mistakes; no teacher notes) to the card generator, which can write richer questions and double-check each answer against the lesson.
+- Every imported card keeps a credit line (Oak National Academy, the lesson title, Open Government Licence v3.0) and a link to its lesson, shown on the deck page and during revision.
+- **The key stays on the server.** It is sent only in a request header from this app's own server, never to the browser, never in a URL or an error message. The route sits behind the same login and per-user limits as the AI routes, because Oak's terms say the key must not be exposed through a public, open service. Answers are cached for 6 hours to stay well inside Oak's request allowance (about 1,000 per key).
+- Oak's API does not split KS4 science into biology, chemistry and physics: units come as one "Science" list, so use the search box (for example "respiration") or the exam-board filter. Lesson quizzes are not imported. Third-party material inside some Oak lessons is excluded from Oak's licence; this app only uses Oak's own text summaries.
+
 ## Protecting the AI routes
 When cloud sync is configured, every AI request must carry a valid Supabase login (the server asks Supabase who the token belongs to, and refuses if it cannot check) and is limited per user (`AI_PER_MINUTE`, `AI_DAILY_LIMIT`). Without cloud sync the app assumes a single-user local install. The limits are kept in server memory, so on a serverless host they reset on each restart and are per instance: for a real public deployment, move the counters into a database. Never expose the app publicly with `AI_AUTH=off` and an AI key set.
 
@@ -67,7 +75,6 @@ Paste notes (or load a .txt/.md file) and choose the number of cards, difficulty
 
 ## NOT built (be aware)
 - PDF, DOCX, PPTX and image upload / OCR (only pasted text and .txt/.md files)
-- Importing lessons from Oak National Academy (needs a free API key from them; not started)
 - Topic grouping is by label or deck, not by semantic similarity between cards
 - Installable offline app (PWA / service worker): data is local, but the page itself needs to be loaded once
 - End-to-end browser tests; Tailwind (plain CSS is used instead); deployment config

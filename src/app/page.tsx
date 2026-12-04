@@ -5,14 +5,18 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { getDB } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
 import { GapsPanel } from '@/components/GapsPanel';
+import { FolderTree } from '@/components/FolderTree';
 import { DAY, accuracyByDay, countCards, deckAccuracy, estimatedRetention, recommend, upcomingWorkload } from '@/lib/stats';
 
 export default function Dashboard() {
   const [storageError, setStorageError] = useState<string | null>(null);
   const decks = useLiveQuery(() => getDB().decks.toArray(), []);
+  const folders = useLiveQuery(() => getDB().folders.toArray(), []);
   const cards = useLiveQuery(() => getDB().cards.toArray(), []);
   const reviews = useLiveQuery(() => getDB().reviews.where('ts').above(Date.now() - 30 * DAY).toArray(), []);
-  const [form, setForm] = useState({ name: '', subject: '', examBoard: '' });
+  const [form, setForm] = useState({ name: '', subject: '', examBoard: '', folderId: '' });
+  const [folderForm, setFolderForm] = useState({ name: '', parentId: '' });
+  const [folderError, setFolderError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,11 +49,22 @@ export default function Dashboard() {
   async function createDeck(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
-    try { await makeRepo(getDB()).createDeck(form); setForm({ name: '', subject: '', examBoard: '' }); }
+    try { await makeRepo(getDB()).createDeck({ ...form, folderId: form.folderId || undefined }); setForm({ name: '', subject: '', examBoard: '', folderId: '' }); }
     catch (err) { setFormError(err instanceof Error ? err.message : 'Could not create the deck'); }
   }
 
-  if (!decks || !cards) return <p className="muted">Loading your decks…</p>;
+  const folderLabel = (id: string) => {
+    const names: string[] = [];
+    let current = folders?.find((folder) => folder.id === id);
+    let guard = 0;
+    while (current && guard++ < 50) {
+      names.unshift(current.name);
+      current = current.parentId ? folders?.find((folder) => folder.id === current!.parentId) : undefined;
+    }
+    return names.join(' / ');
+  };
+
+  if (!decks || !cards || !folders) return <p className="muted">Loading your library…</p>;
 
   return (
     <div className="stack">
@@ -104,29 +119,40 @@ export default function Dashboard() {
       <GapsPanel decks={decks} cards={cards} />
 
       <section className="panel stack">
-        <h2>Decks</h2>
-        {decks.length === 0 && <p className="muted">No decks yet. Create one below, then add cards by hand or generate them from your notes.</p>}
-        <ul className="list">
-          {decks.map((d) => {
-            const own = cards.filter((c) => c.deckId === d.id);
-            const c = countCards(own, now);
-            return (
-              <li key={d.id} className="row between">
-                <div>
-                  <Link href={`/deck/${d.id}`}><b>{d.name}</b></Link>
-                  <div className="small muted">{[d.subject, d.examBoard].filter(Boolean).join(' · ') || 'No subject set'} · {c.total} cards · {c.due} due · {c.new} new</div>
-                </div>
-                <Link className="btn sm" href={`/review?deck=${d.id}&mode=due`}>Revise</Link>
-              </li>
-            );
-          })}
-        </ul>
+        <h2>Library</h2>
+        <p className="small muted">Create folders inside folders, move decks between them, and revise due cards across every nested deck in a folder.</p>
+        {folderError && <div className="banner err" role="alert">{folderError}</div>}
+        <form className="row" onSubmit={async (e) => {
+          e.preventDefault(); setFolderError(null);
+          try { await makeRepo(getDB()).createFolder({ name: folderForm.name, parentId: folderForm.parentId || undefined }); setFolderForm({ name: '', parentId: '' }); }
+          catch (err) { setFolderError(err instanceof Error ? err.message : 'Could not create folder'); }
+        }}>
+          <input aria-label="New folder name" value={folderForm.name} onChange={(e) => setFolderForm({ ...folderForm, name: e.target.value })} placeholder="New folder name" maxLength={80} required />
+          <select aria-label="Parent folder" value={folderForm.parentId} onChange={(e) => setFolderForm({ ...folderForm, parentId: e.target.value })}>
+            <option value="">Create at root</option>
+            {folders.map((f) => <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>)}
+          </select>
+          <button className="btn" type="submit">Create folder</button>
+        </form>
+        <FolderTree
+          folders={folders}
+          decks={decks}
+          cards={cards}
+          onMoveDeck={(id, folderId) => makeRepo(getDB()).moveDeck(id, folderId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move deck'))}
+          onRenameDeck={(id, name) => makeRepo(getDB()).renameDeck(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename deck'))}
+          onMoveFolder={(id, parentId) => makeRepo(getDB()).moveFolder(id, parentId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move folder'))}
+          onRenameFolder={(id, name) => makeRepo(getDB()).renameFolder(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename folder'))}
+          onDeleteFolder={(id, name) => { if (confirm('Delete "' + name + '"? Its contents will be moved to its parent, not deleted.')) makeRepo(getDB()).deleteFolder(id).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not delete folder')); }}
+        />
+        <hr />
+        <h2>Create a deck</h2>
         <form onSubmit={createDeck} className="stack">
           <div className="row">
             <div style={{ flex: 2, minWidth: 180 }}><label htmlFor="dn">Deck name</label><input id="dn" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Homeostasis" maxLength={80} required /></div>
             <div style={{ flex: 1, minWidth: 120 }}><label htmlFor="ds">Subject</label><input id="ds" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} placeholder="Biology" maxLength={60} /></div>
             <div style={{ flex: 1, minWidth: 100 }}><label htmlFor="db">Exam board</label><input id="db" value={form.examBoard} onChange={(e) => setForm({ ...form, examBoard: e.target.value })} placeholder="AQA" maxLength={40} /></div>
           </div>
+          <div><label htmlFor="df">Folder</label><select id="df" value={form.folderId} onChange={(e) => setForm({ ...form, folderId: e.target.value })}><option value="">Unfiled (root)</option>{folders.map((f) => <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>)}</select></div>
           {formError && <div className="banner err" role="alert">{formError}</div>}
           <button className="btn primary" type="submit">Create deck</button>
         </form>

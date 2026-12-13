@@ -7,6 +7,7 @@ import { makeRepo, uid } from '@/lib/repo';
 import { buildSession, currentCardId, isFinished, jumpTo, rate, skipCurrent, undo, type Session } from '@/lib/scheduler/session';
 import { State, type Grade } from '@/lib/scheduler/fsrs';
 import { Rich } from '@/components/Rich';
+import { byPosition } from '@/lib/order';
 import { relevantMemories } from '@/lib/learning/misconceptions';
 import type { Memory } from '@/lib/db';
 import { postAI } from '@/lib/aiClient';
@@ -36,6 +37,8 @@ function Review() {
   const [revealed, setRevealed] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; front: string; back: string; topic: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [answer, setAnswer] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [ai, setAi] = useState<AIState>(null);
@@ -63,7 +66,7 @@ function Review() {
         setMemories(await db.memories.toArray().catch(() => []));
         setCards(new Map(all.map((c) => [c.id, c])));
         setDecks(new Map(ds.map((d) => [d.id, d])));
-        setSession(buildSession(all.map((c) => ({ id: c.id, deckId: c.deckId, createdAt: c.createdAt, fsrs: c.fsrs })), { now: new Date(), newLimit, maxCards: folderId ? all.length : 60, mode }));
+        setSession(buildSession(all.map((c) => ({ id: c.id, deckId: c.deckId, createdAt: c.createdAt, position: c.position, fsrs: c.fsrs })), { now: new Date(), newLimit, maxCards: folderId ? all.length : 60, mode }));
         setPhase('ready');
       } catch { setPhase('error'); }
     })();
@@ -72,7 +75,7 @@ function Review() {
   const resetCardUi = () => { setRevealed(false); setAnswer(''); setAi(null); setQuestion(''); };
 
   const onRate = useCallback(async (grade: Grade) => {
-    if (!session || !repo || busy.current || !revealed || previewId) return;
+    if (!session || !repo || busy.current || !revealed || previewId || editing) return;
     const id = currentCardId(session);
     if (!id) return;
     busy.current = true; setSaveError(null);
@@ -84,10 +87,10 @@ function Review() {
     } catch {
       setSaveError('This rating could not be saved on this device, so it was not counted. Press the rating again to retry.');
     } finally { busy.current = false; }
-  }, [session, repo, revealed, previewId]);
+  }, [session, repo, revealed, previewId, editing]);
 
   const onUndo = useCallback(async () => {
-    if (!session || !repo || busy.current) return;
+    if (!session || !repo || busy.current || editing) return;
     const u = undo(session);
     if (!u) return;
     if (u.step.kind === 'skip') { setSession(u.session); setPreviewId(null); resetCardUi(); return; }
@@ -95,13 +98,13 @@ function Review() {
     try { await repo.undoRating(u.step.eventId); setSession(u.session); resetCardUi(); }
     catch { setSaveError('Could not undo that rating. It stays recorded.'); }
     finally { busy.current = false; }
-  }, [session, repo]);
+  }, [session, repo, editing]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       const typing = t.tagName === 'TEXTAREA' || t.tagName === 'INPUT';
-      if (e.metaKey || e.altKey) return;
+      if (editing || e.metaKey || e.altKey || t.closest('button, a, select, summary')) return;
       if (typing && !(e.key === 'Enter' && (e.ctrlKey || e.metaKey))) return;
       if (!revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); setRevealed(true); }
       else if (revealed && ['1', '2', '3', '4'].includes(e.key)) onRate(Number(e.key) as Grade);
@@ -109,13 +112,13 @@ function Review() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [revealed, onRate, onUndo]);
+  }, [revealed, onRate, onUndo, editing]);
 
   const activeId = session ? (previewId ?? currentCardId(session)) : undefined;
   const card = activeId ? cards.get(activeId) : undefined;
 
   function selectSessionCard(id: string) {
-    if (!session) return;
+    if (!session || busy.current || editing) return;
     if (session.done.includes(id) || session.skipped.includes(id)) {
       setPreviewId(id);
       setRevealed(true);
@@ -132,9 +135,36 @@ function Review() {
   }
 
   function skipCurrentCard() {
-    if (!session || previewId) return;
+    if (!session || previewId || busy.current || editing) return;
     setSession(skipCurrent(session, uid()));
     resetCardUi();
+  }
+
+  async function saveCardEdit() {
+    if (!editing || !repo || busy.current) return;
+    busy.current = true; setSavingEdit(true); setSaveError(null);
+    try {
+      await repo.updateCard(editing.id, editing);
+      const updated = await getDB().cards.get(editing.id);
+      if (!updated) throw new Error('Card no longer exists');
+      setCards(prev => new Map(prev).set(updated.id, updated));
+      setEditing(null); setAi(null); setAnswer(''); setQuestion('');
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Could not save card'); }
+    finally { busy.current = false; setSavingEdit(false); }
+  }
+
+  async function reorderCard(item: CardRec, delta: number) {
+    if (!repo || busy.current) return;
+    const siblings = Array.from(cards.values()).filter(c => c.deckId === item.deckId).sort(byPosition);
+    const target = siblings[siblings.findIndex(c => c.id === item.id) + delta];
+    if (!target) return;
+    busy.current = true; setSaveError(null);
+    try {
+      await repo.reorderCards(item.deckId, item.id, target.id);
+      const updated = await getDB().cards.where('deckId').equals(item.deckId).toArray();
+      setCards(prev => { const next = new Map(prev); for (const c of updated) if (next.has(c.id)) next.set(c.id, c); return next; });
+    } catch (e) { setSaveError(e instanceof Error ? e.message : 'Could not reorder card'); }
+    finally { busy.current = false; }
   }
 
   async function askAI(mode: 'hint' | 'explain' | 'check' | 'ask') {
@@ -183,6 +213,18 @@ function Review() {
 
   if (!card) return <div className="banner err">A card in this session was deleted. <Link href="/review">Restart</Link></div>;
 
+  if (editing && editing.id === card.id) return <div className="study stack">
+    <div className="row between"><h1>Edit flashcard</h1><span className="badge">Revision paused</span></div>
+    <form className="panel stack card-editor" onSubmit={e => { e.preventDefault(); void saveCardEdit(); }}>
+      <p className="small muted">Your revision progress and scheduling will be preserved.</p>
+      <div><label htmlFor="edit-front">Question</label><textarea id="edit-front" rows={3} value={editing.front} required disabled={savingEdit} onChange={e => setEditing({ ...editing, front: e.target.value })} /></div>
+      <div><label htmlFor="edit-back">Answer</label><textarea id="edit-back" rows={5} value={editing.back} required disabled={savingEdit} onChange={e => setEditing({ ...editing, back: e.target.value })} /></div>
+      <div><label htmlFor="edit-topic">Topic (optional)</label><input id="edit-topic" maxLength={60} value={editing.topic} disabled={savingEdit} onChange={e => setEditing({ ...editing, topic: e.target.value })} /></div>
+      {saveError && <div className="banner err" role="alert">{saveError}</div>}
+      <div className="row"><button type="submit" className="btn primary" disabled={savingEdit}>{savingEdit ? 'Saving…' : 'Save and resume'}</button><button type="button" className="btn" disabled={savingEdit} onClick={() => { setEditing(null); setSaveError(null); }}>Cancel</button></div>
+    </form>
+  </div>;
+
   return (
     <div className="study stack">
       <div className="row between small muted">
@@ -190,16 +232,18 @@ function Review() {
         <div className="row">
           <span className="num">Card {Math.max(1, session.order.indexOf(card.id) + 1)} of {session.total} · {session.done.length} done · {session.skipped.length} skipped</span>
           <div className="study-nav">
-            <button className="btn sm" type="button" aria-expanded={navigatorOpen} aria-controls="study-card-list" onClick={() => setNavigatorOpen((v) => !v)} onMouseEnter={() => setNavigatorOpen(true)}>Browse cards ▾</button>
-            {navigatorOpen && <div id="study-card-list" className="study-nav-panel" onMouseLeave={() => setNavigatorOpen(false)}>
+            <button className="btn sm" type="button" aria-expanded={navigatorOpen} aria-controls="study-card-list" onClick={() => setNavigatorOpen((v) => !v)}>Browse cards ▾</button>
+            {navigatorOpen && <div id="study-card-list" className="study-nav-panel">
               <div className="row between"><b>All cards in this revision area</b><button className="btn sm" type="button" onClick={() => setNavigatorOpen(false)}>Close</button></div>
               <div className="study-nav-list">
-                {Array.from(cards.values()).sort((a, b) => (decks.get(a.deckId)?.name ?? '').localeCompare(decks.get(b.deckId)?.name ?? '') || a.createdAt - b.createdAt).map((item, i) => {
+                {Array.from(cards.values()).sort((a, b) => (decks.get(a.deckId)?.name ?? '').localeCompare(decks.get(b.deckId)?.name ?? '') || a.deckId.localeCompare(b.deckId) || byPosition(a, b)).map((item, i) => {
                   const id = item.id;
                   const status = previewId === id ? 'Preview' : session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id ? 'Current' : session.queue.includes(id) ? 'Up next' : 'Not scheduled';
-                  return <button key={id} type="button" className={`study-nav-item ${status === 'Current' ? 'current' : status === 'Preview' ? 'preview' : ''}`} onClick={() => selectSessionCard(id)}>
+                  const siblings = Array.from(cards.values()).filter(c => c.deckId === item.deckId).sort(byPosition);
+                  const index = siblings.findIndex(c => c.id === id);
+                  return <div key={id} className="study-nav-row"><button type="button" className={`study-nav-item ${status === 'Current' ? 'current' : status === 'Preview' ? 'preview' : ''}`} onClick={() => selectSessionCard(id)}>
                     <span className="study-nav-number">{i + 1}</span><span className="study-nav-question">{item.front}<small className="study-nav-deck">{decks.get(item.deckId)?.name}</small></span><span className="study-nav-status">{status}</span>
-                  </button>;
+                  </button><div className="row study-order-actions"><button type="button" className="btn sm icon-btn" aria-label={'Move card ' + (index + 1) + ' up'} disabled={index === 0} onClick={() => void reorderCard(item, -1)}>↑</button><button type="button" className="btn sm icon-btn" aria-label={'Move card ' + (index + 1) + ' down'} disabled={index === siblings.length - 1} onClick={() => void reorderCard(item, 1)}>↓</button></div></div>;
                 })}
               </div>
             </div>}
@@ -210,7 +254,7 @@ function Review() {
 
       {previewId && <div className="banner warn row between"><span>Previewing a card you have already completed or skipped. It will not be rated again.</span><button className="btn sm" onClick={() => { setPreviewId(null); resetCardUi(); }}>Return to current card</button></div>}
       <div className="panel card-face" aria-live="polite">
-        <div className="small muted">{decks.get(card.deckId)?.name}</div>
+        <div className="row between card-face-toolbar"><span className="small muted">{decks.get(card.deckId)?.name}</span><button type="button" className="btn sm" disabled={ai?.loading} onClick={() => { if (!busy.current) { setSaveError(null); setNavigatorOpen(false); setEditing({ id: card.id, front: card.front, back: card.back, topic: card.topic ?? '' }); } }}>Edit card</button></div>
         <div className="card-q"><Rich text={card.front} /></div>
         {revealed && <div className="card-a"><Rich text={card.back} /></div>}
         {revealed && card.attribution && <div className="small muted">Source: {/^https:\/\//.test(card.sourceUrl ?? '') ? <a href={card.sourceUrl} target="_blank" rel="noreferrer noopener">{card.attribution}</a> : card.attribution}</div>}
@@ -251,7 +295,7 @@ function Review() {
         </>
       )}
 
-      {previewId && <p className="small muted">This is read-only history. Return to the current card to continue revising.</p>}
+      {previewId && <p className="small muted">You can correct this card without changing its previous rating. Return to the current card to continue revising.</p>}
       {saveError && <div className="banner err" role="alert">{saveError}</div>}
       {ai && (
         <div className="ai-box" role="status">

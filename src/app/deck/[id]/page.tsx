@@ -9,12 +9,15 @@ import { State } from '@/lib/scheduler/fsrs';
 import { GeneratePanel } from '@/components/GeneratePanel';
 import { OakImport } from '@/components/OakImport';
 import { Rich } from '@/components/Rich';
+import { byPosition } from '@/lib/order';
 
 export default function DeckPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const deck = useLiveQuery(() => getDB().decks.get(id), [id]);
-  const cards = useLiveQuery(() => getDB().cards.where('deckId').equals(id).sortBy('createdAt'), [id]);
+  const cards = useLiveQuery(async () => (await getDB().cards.where('deckId').equals(id).toArray()).sort(byPosition), [id]);
+  const [dragCard, setDragCard] = useState<string | null>(null);
+  const [dropCard, setDropCard] = useState<string | null>(null);
   const [front, setFront] = useState('');
   const [back, setBack] = useState('');
   const [topic, setTopic] = useState('');
@@ -73,11 +76,14 @@ export default function DeckPage() {
       <GeneratePanel deck={deck} existingFronts={cards.map((c) => c.front)} incoming={incoming} onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)} />
 
       <section className="panel">
-        <h2>Cards</h2>
+        <div className="row between"><h2>Cards</h2><span className="small muted">Drag or use arrows to reorder</span></div>
         {cards.length === 0 && <p className="muted">No cards yet. Add one above or generate some from your notes.</p>}
         <ul className="list">
-          {cards.map((c: CardRec) => (
-            <li key={c.id}>
+          {cards.map((c: CardRec, i) => (
+            <li key={c.id} className={dropCard === c.id ? 'drop-target' : ''}
+              onDragOver={e => { if (dragCard && dragCard !== c.id) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropCard(c.id); } }}
+              onDragLeave={() => setDropCard(v => v === c.id ? null : v)}
+              onDrop={e => { e.preventDefault(); if (dragCard && dragCard !== c.id) run(() => repo().reorderCards(id, dragCard, c.id), 'Could not reorder cards'); setDragCard(null); setDropCard(null); }}>
               {editing?.id === c.id ? (
                 <form className="stack" onSubmit={(e) => { e.preventDefault(); run(async () => { await repo().updateCard(c.id, editing); setEditing(null); }, 'Could not save'); }}>
                   <input aria-label="Question" value={editing.front} onChange={(e) => setEditing({ ...editing, front: e.target.value })} />
@@ -98,7 +104,10 @@ export default function DeckPage() {
                       {c.fsrs.lapses > 0 && <span className="badge warn">{c.fsrs.lapses} lapse{c.fsrs.lapses === 1 ? '' : 's'}</span>}
                     </div>
                   </div>
-                  <div className="row">
+                  <div className="row card-actions">
+                    <span className="drag-grip" draggable aria-hidden="true" title="Drag to reorder" onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); setDragCard(c.id); }} onDragEnd={() => { setDragCard(null); setDropCard(null); }}>⠿</span>
+                    <button className="btn sm icon-btn" aria-label={'Move card ' + (i + 1) + ' up'} disabled={i === 0} onClick={() => run(() => repo().reorderCards(id, c.id, cards[i - 1].id), 'Could not reorder cards')}>↑</button>
+                    <button className="btn sm icon-btn" aria-label={'Move card ' + (i + 1) + ' down'} disabled={i === cards.length - 1} onClick={() => run(() => repo().reorderCards(id, c.id, cards[i + 1].id), 'Could not reorder cards')}>↓</button>
                     <button className="btn sm" onClick={() => setEditing({ id: c.id, front: c.front, back: c.back, topic: c.topic ?? '' })}>Edit</button>
                     <button className="btn sm danger" onClick={() => { if (confirm('Delete this card?')) run(() => repo().deleteCard(c.id), 'Could not delete'); }}>Delete</button>
                   </div>

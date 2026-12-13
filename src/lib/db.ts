@@ -7,6 +7,7 @@ export interface Deck {
   subject: string;
   examBoard: string;
   folderId?: string;
+  position?: number;
   createdAt: number;
   updatedAt: number;
   /** 1 = changed locally and not yet confirmed in the cloud */
@@ -16,6 +17,7 @@ export interface Folder {
   id: string;
   name: string;
   parentId?: string;
+  position?: number;
   createdAt: number;
   updatedAt: number;
   dirty?: 0 | 1;
@@ -23,6 +25,8 @@ export interface Folder {
 export interface CardRec {
   id: string;
   deckId: string;
+  position?: number;
+  orderAt?: number;
   front: string;
   back: string;
   sourceQuote?: string;

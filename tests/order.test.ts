@@ -4,7 +4,10 @@ import { AppDB } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
 import { byPosition } from '@/lib/order';
 import { mergeRecord } from '@/lib/sync/merge';
-import { days } from './helpers';
+import { days, newCard } from './helpers';
+import { buildSession } from '@/lib/scheduler/session';
+import { FakeCloud, device } from './fakeCloud';
+import { syncOnce } from '@/lib/sync/engine';
 
 describe('manual ordering', () => {
   it('reorders folders and decks together and leaves nesting intact', async () => {
@@ -33,6 +36,27 @@ describe('manual ordering', () => {
       await repo.updateCard(b.id, {front:'Corrected',back:'b'}, days(4));
       expect(await db.cards.get(b.id)).toMatchObject({front:'Corrected', position:0, fsrs:b.fsrs, due:b.due});
     } finally { db.close(); }
+  });
+  it('uses manual order when selecting new cards for revision', () => {
+    const a = { ...newCard('a', 'deck', 10), position: 1 };
+    const b = { ...newCard('b', 'deck', 20), position: 0 };
+    expect(buildSession([a,b], { now: days(3), newLimit: 2, maxCards: 10, mode: 'due' }).queue).toEqual(['b','a']);
+  });
+  it('syncs library and card order between devices', async () => {
+    const cloud = new FakeCloud();
+    const a = device(cloud), b = device(cloud);
+    try {
+      const f = await a.repo.createFolder({name:'Science'}, days(0));
+      const d = await a.repo.createDeck({name:'Maths'}, days(1));
+      const [first, second] = await a.repo.addCards(d.id, [{front:'A',back:'a'}, {front:'B',back:'b'}], days(2));
+      await syncOnce(a.db, a.remote); await syncOnce(b.db, b.remote);
+      await a.repo.reorderLibrary(undefined, {kind:'deck',id:d.id}, {kind:'folder',id:f.id}, days(3));
+      await a.repo.reorderCards(d.id, second.id, first.id, days(3));
+      await syncOnce(a.db, a.remote); await syncOnce(b.db, b.remote);
+      expect((await b.db.decks.get(d.id))?.position).toBe(0);
+      expect((await b.db.folders.get(f.id))?.position).toBe(1);
+      expect((await b.db.cards.toArray()).sort(byPosition).map(c => c.id)).toEqual([second.id,first.id]);
+    } finally { a.db.close(); b.db.close(); }
   });
   it('merges card order independently of text and scheduling', () => {
     const local = {position:2, orderAt:30, front:'old', updatedAt:10, fsrs:{}, schedAt:10};

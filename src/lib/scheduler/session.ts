@@ -1,3 +1,4 @@
+import { byPosition } from '../order';
 import { retrievability, State, type Card, type Grade } from './fsrs';
 
 /**
@@ -143,7 +144,7 @@ export function undo(session: Session): { session: Session; step: Step } | null 
 
 // ---------------- queue building ----------------
 
-export interface QueueCard { id: string; deckId: string; createdAt: number; fsrs: Card }
+export interface QueueCard { id: string; deckId: string; createdAt: number; position?: number; fsrs: Card }
 export interface BuildOptions { now: Date; newLimit: number; maxCards: number; mode: 'due' | 'weak' }
 
 const byUrgency = (now: Date) => (a: QueueCard, b: QueueCard) =>
@@ -171,7 +172,7 @@ export function buildSession(cards: QueueCard[], opts: BuildOptions): Session {
 
   const newCards = mode === 'weak' ? [] : cards
     .filter((c) => c.fsrs.state === State.New)
-    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    .sort(byPosition)
     .slice(0, Math.max(0, newLimit));
   const reviews = interleaveByDeck([...pool].sort(byUrgency(now))).slice(0, Math.max(0, maxCards - newCards.length));
 

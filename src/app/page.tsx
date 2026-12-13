@@ -120,7 +120,7 @@ export default function Dashboard() {
 
       <section className="panel stack">
         <h2>Library</h2>
-        <p className="small muted">Create folders inside folders, move decks between them, and revise due cards across every nested deck in a folder.</p>
+        <p className="small muted">Organise your subjects and topics. Drag items to reorder them, or use the arrow controls. Revise an entire folder in one session.</p>
         {folderError && <div className="banner err" role="alert">{folderError}</div>}
         <form className="row" onSubmit={async (e) => {
           e.preventDefault(); setFolderError(null);
@@ -138,6 +138,7 @@ export default function Dashboard() {
           folders={folders}
           decks={decks}
           cards={cards}
+          onReorder={(parentId, source, target) => makeRepo(getDB()).reorderLibrary(parentId, source, target).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not reorder library'))}
           onMoveDeck={(id, folderId) => makeRepo(getDB()).moveDeck(id, folderId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move deck'))}
           onRenameDeck={(id, name) => makeRepo(getDB()).renameDeck(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename deck'))}
           onMoveFolder={(id, parentId) => makeRepo(getDB()).moveFolder(id, parentId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move folder'))}

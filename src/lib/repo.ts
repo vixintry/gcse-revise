@@ -2,6 +2,7 @@ import { AppDB, type CardRec, type Deck, type Folder, type Diagnosis, type Memor
 import { RULES, deriveMemories, reconcile } from './learning/misconceptions';
 import { newFsrsCard, scheduleCard, type Grade } from './scheduler/fsrs';
 import { byPosition, itemKey, moveItem, type LibraryItem } from './order';
+import { normaliseAppearance, type LibraryAppearance } from './libraryAppearance';
 import { systemClock, type Clock } from './clock';
 
 export const uid = (): string =>
@@ -20,6 +21,17 @@ const tomb = (table: SyncTable, id: string, deletedAt: number) => ({ key: `${tab
  */
 export function makeRepo(db: AppDB, clock: Clock = systemClock) {
   const repo = {
+    /** Update only visual preferences, keeping hierarchy and learning data unchanged. */
+    async setLibraryAppearance(item: LibraryItem, patch: LibraryAppearance, now = new Date(clock.now())): Promise<void> {
+      const table = item.kind === 'folder' ? db.folders : db.decks;
+      await db.transaction('rw', table, async () => {
+        const existing = await table.get(item.id);
+        if (!existing) throw new Error('Library item no longer exists');
+        const appearance = normaliseAppearance({ ...existing.appearance, ...patch });
+        await table.update(item.id, { appearance, updatedAt: Math.max(now.getTime(), existing.updatedAt + 1), dirty: DIRTY });
+      });
+    },
+
     /** Reorder mixed folders/decks within one parent, without changing the hierarchy. */
     async reorderLibrary(parentId: string | undefined, source: LibraryItem, target: LibraryItem, now = new Date(clock.now())): Promise<void> {
       await db.transaction('rw', db.folders, db.decks, async () => {

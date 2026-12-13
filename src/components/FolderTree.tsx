@@ -3,9 +3,11 @@ import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CardRec, Deck, Folder } from '@/lib/db';
 import { byPosition, itemKey, type LibraryItem } from '@/lib/order';
+import { LIBRARY_COLOURS, LIBRARY_TEXT_STYLES, normaliseAppearance, type LibraryAppearance, type LibraryTextStyle } from '@/lib/libraryAppearance';
 
 type Props = {
   folders: Folder[]; decks: Deck[]; cards: CardRec[];
+  onAppearance: (item: LibraryItem, patch: LibraryAppearance) => void;
   onReorder: (parentId: string | undefined, source: LibraryItem, target: LibraryItem) => void;
   onMoveDeck: (deckId: string, folderId?: string) => void;
   onRenameDeck: (deckId: string, name: string) => void;
@@ -15,6 +17,15 @@ type Props = {
 };
 const STORAGE = 'gcse-revise.collapsed-folders';
 type Entry = (Folder & { kind: 'folder' }) | (Deck & { kind: 'deck' });
+
+function LibraryIcon({ folder, closed = false }: { folder: boolean; closed?: boolean }) {
+  return <svg className="library-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {folder ? (closed
+      ? <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+      : <><path d="M3 18V7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v2"/><path d="M3 18l2-7h17l-2 7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></>)
+      : <><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M7 4h10M8 11h8M8 15h5"/></>}
+  </svg>;
+}
 
 export function FolderTree(props: Props) {
   const { folders, decks, cards } = props;
@@ -54,10 +65,11 @@ export function FolderTree(props: Props) {
       const isFolder = item.kind === 'folder';
       if (isFolder && ancestors.has(item.id)) return null;
       const closed = collapsed.includes(item.id);
+      const appearance = normaliseAppearance(item.appearance);
       const blocked = isFolder ? descendants(item.id) : new Set<string>();
       const move = (delta: number) => { const target = items[i + delta]; if (target) props.onReorder(parent, item, target); };
       return <li key={key} className="library-entry">
-        <div className={`library-row ${hover === key ? 'drop-target' : ''}`}
+        <div className={`library-row library-${item.kind} ${parent ? 'library-nested' : 'library-top'} ${hover === key ? 'drop-target' : ''}`} data-colour={appearance.colour} data-text-style={appearance.textStyle}
           onDragOver={e => { if (drag && drag.parent === parent && itemKey(drag.item) !== key) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setHover(key); } }}
           onDragLeave={() => setHover(v => v === key ? null : v)}
           onDrop={e => { e.preventDefault(); if (drag && drag.parent === parent && itemKey(drag.item) !== key) props.onReorder(parent, drag.item, item); setDrag(null); setHover(null); }}>
@@ -66,15 +78,22 @@ export function FolderTree(props: Props) {
             onDragEnd={() => { setDrag(null); setHover(null); }}>⠿</span>
           {isFolder ? <button type="button" className="library-name folder-toggle" aria-expanded={!closed}
             onClick={() => saveCollapsed(closed ? collapsed.filter(id => id !== item.id) : [...collapsed, item.id])}>
-            <span className="folder-chevron" aria-hidden="true">{closed ? '▸' : '▾'}</span><span aria-hidden="true">▰</span><b>{item.name}</b>
-            <small>{children(item.id).length} items</small>
-          </button> : <Link className="library-name" href={'/deck/' + item.id}><span aria-hidden="true">▤</span><b>{item.name}</b><small>{cards.filter(c => c.deckId === item.id).length} cards</small></Link>}
+            <span className="folder-chevron" aria-hidden="true">{closed ? '▸' : '▾'}</span><span className="library-icon-wrap"><LibraryIcon folder closed={closed}/></span><span className="library-title-group"><b className="library-title">{item.name}</b><small>{parent ? 'Folder' : 'Subject folder'} · {children(item.id).length} items</small></span>
+          </button> : <Link className="library-name" href={'/deck/' + item.id}><span className="library-icon-wrap"><LibraryIcon folder={false}/></span><span className="library-title-group"><b className="library-title">{item.name}</b><small>Deck · {cards.filter(c => c.deckId === item.id).length} cards</small></span></Link>}
           <div className="library-actions">
             <button type="button" className="btn sm icon-btn" aria-label={'Move ' + item.name + ' up'} disabled={i === 0} onClick={() => move(-1)}>↑</button>
             <button type="button" className="btn sm icon-btn" aria-label={'Move ' + item.name + ' down'} disabled={i === items.length - 1} onClick={() => move(1)}>↓</button>
             <Link className="btn sm" href={'/review?' + (isFolder ? 'folder=' : 'deck=') + item.id + '&mode=due'}>Revise</Link>
             <details className="library-menu"><summary className="btn sm icon-btn" aria-label={'Actions for ' + item.name}>•••</summary>
               <div className="library-menu-panel stack">
+                <div className="library-appearance">
+                  <div className="row between"><b>Appearance</b><button type="button" className="appearance-reset" onClick={() => props.onAppearance(item, { colour: 'auto', textStyle: 'auto' })}>Reset</button></div>
+                  <span className="small muted">Colour</span>
+                  <div className="library-swatches" role="group" aria-label={'Colour for ' + item.name}>
+                    {LIBRARY_COLOURS.map(([value, label]) => <button key={value} type="button" className="library-swatch" data-colour={value} aria-label={label} title={label} aria-pressed={appearance.colour === value} onClick={() => props.onAppearance(item, { colour: value })}>{appearance.colour === value ? '✓' : value === 'auto' ? 'A' : ''}</button>)}
+                  </div>
+                  <label>Title style<select aria-label={'Title style for ' + item.name} value={appearance.textStyle} onChange={e => props.onAppearance(item, { textStyle: e.target.value as LibraryTextStyle })}>{LIBRARY_TEXT_STYLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                </div>
                 <button className="btn sm" onClick={() => { const name = window.prompt('Rename', item.name); if (name?.trim()) { if (isFolder) props.onRenameFolder(item.id, name); else props.onRenameDeck(item.id, name); } }}>Rename</button>
                 <label>Move to folder<select aria-label={'Move ' + item.name + ' into folder'} value={parent ?? ''} onChange={e => { const dest = e.target.value || undefined; if (isFolder) props.onMoveFolder(item.id, dest); else props.onMoveDeck(item.id, dest); }}>
                   <option value="">Root</option>{folders.filter(f => !blocked.has(f.id)).map(f => <option key={f.id} value={f.id}>{pathOf(f.id)}</option>)}

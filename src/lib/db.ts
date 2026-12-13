@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { LibraryAppearance } from './libraryAppearance';
 import type { Card } from './scheduler/fsrs';
 
 export interface Deck {
@@ -7,6 +8,7 @@ export interface Deck {
   subject: string;
   examBoard: string;
   folderId?: string;
+  appearance?: LibraryAppearance;
   position?: number;
   createdAt: number;
   updatedAt: number;
@@ -17,6 +19,7 @@ export interface Folder {
   id: string;
   name: string;
   parentId?: string;
+  appearance?: LibraryAppearance;
   position?: number;
   createdAt: number;
   updatedAt: number;

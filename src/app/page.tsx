@@ -138,6 +138,7 @@ export default function Dashboard() {
           folders={folders}
           decks={decks}
           cards={cards}
+          onAppearance={(item, patch) => makeRepo(getDB()).setLibraryAppearance(item, patch).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not save appearance'))}
           onReorder={(parentId, source, target) => makeRepo(getDB()).reorderLibrary(parentId, source, target).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not reorder library'))}
           onMoveDeck={(id, folderId) => makeRepo(getDB()).moveDeck(id, folderId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move deck'))}
           onRenameDeck={(id, name) => makeRepo(getDB()).renameDeck(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename deck'))}

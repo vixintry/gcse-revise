@@ -11,6 +11,7 @@ import { byPosition } from '@/lib/order';
 import { relevantMemories } from '@/lib/learning/misconceptions';
 import type { Memory } from '@/lib/db';
 import { postAI } from '@/lib/aiClient';
+import { addRecallChecks, readRecallSetting } from '@/lib/scheduler/adaptive-recall';
 
 type AIState = { kind: string; text?: string; verdict?: string; error?: string; loading?: boolean } | null;
 
@@ -40,6 +41,9 @@ function Review() {
   const [editing, setEditing] = useState<{ id: string; front: string; back: string; topic: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [answer, setAnswer] = useState('');
+  const [variant,setVariant] = useState<{id:string;front:string}|null>(null);
+  const [variantBusy,setVariantBusy] = useState(false);
+  const variantToken=useRef(0);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [ai, setAi] = useState<AIState>(null);
   const [question, setQuestion] = useState('');
@@ -51,7 +55,7 @@ function Review() {
     (async () => {
       try {
         const db = getDB();
-        const [allCards, ds, folderRows] = await Promise.all([db.cards.toArray(), db.decks.toArray(), db.folders.toArray()]);
+        const [allCards, ds, folderRows, history] = await Promise.all([db.cards.toArray(), db.decks.toArray(), db.folders.toArray(), db.reviews.toArray()]);
         let all = allCards;
         if (folderId) {
           const descendants = new Set<string>([folderId]);
@@ -64,15 +68,20 @@ function Review() {
           all = all.filter((c) => folderDeckIds.has(c.deckId));
         } else if (deckId) all = all.filter((c) => c.deckId === deckId);
         setMemories(await db.memories.toArray().catch(() => []));
-        setCards(new Map(all.map((c) => [c.id, c])));
+        const now=new Date();
+        sessionId.current=uid();
+        const regular=buildSession(all.map((c) => ({ id: c.id, deckId: c.deckId, createdAt: c.createdAt, position: c.position, fsrs: c.fsrs })), { now, newLimit, maxCards: folderId ? all.length : 60, mode });
+        const planned=mode==='due'?addRecallChecks(regular,allCards,all,ds,history,now,readRecallSetting(),now.getTime()|0):regular;
+        const extras=new Set(Object.keys(planned.recallChecks??{}));
+        setCards(new Map([...all,...allCards.filter(c=>extras.has(c.id))].map(c=>[c.id,c])));
         setDecks(new Map(ds.map((d) => [d.id, d])));
-        setSession(buildSession(all.map((c) => ({ id: c.id, deckId: c.deckId, createdAt: c.createdAt, position: c.position, fsrs: c.fsrs })), { now: new Date(), newLimit, maxCards: folderId ? all.length : 60, mode }));
+        setSession(planned);
         setPhase('ready');
       } catch { setPhase('error'); }
     })();
   }, [deckId, folderId, mode, newLimit]);
 
-  const resetCardUi = () => { setRevealed(false); setAnswer(''); setAi(null); setQuestion(''); };
+  const resetCardUi = () => { variantToken.current++; setVariant(null); setVariantBusy(false); setRevealed(false); setAnswer(''); setAi(null); setQuestion(''); };
 
   const onRate = useCallback(async (grade: Grade) => {
     if (!session || !repo || busy.current || !revealed || previewId || editing) return;
@@ -82,12 +91,12 @@ function Review() {
     const eventId = uid();
     const r = rate(session, grade, eventId);
     try {
-      await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit, typedAnswer: answer });
+      await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit, typedAnswer: answer, recallCheck: session.recallChecks?.[id], presentedQuestion: variant?.id===id?variant.front:undefined });
       setSession(r.session); resetCardUi();
     } catch {
       setSaveError('This rating could not be saved on this device, so it was not counted. Press the rating again to retry.');
     } finally { busy.current = false; }
-  }, [session, repo, revealed, previewId, editing, answer]);
+  }, [session, repo, revealed, previewId, editing, answer, variant]);
 
   const onUndo = useCallback(async () => {
     if (!session || !repo || busy.current || editing) return;
@@ -104,7 +113,7 @@ function Review() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       const typing = t.tagName === 'TEXTAREA' || t.tagName === 'INPUT';
-      if (editing || e.metaKey || e.altKey || t.closest('button, a, select, summary')) return;
+      if (editing || variantBusy || e.metaKey || e.altKey || t.closest('button, a, select, summary')) return;
       if (typing && !(e.key === 'Enter' && (e.ctrlKey || e.metaKey))) return;
       if (!revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); setRevealed(true); }
       else if (revealed && ['1', '2', '3', '4'].includes(e.key)) onRate(Number(e.key) as Grade);
@@ -112,7 +121,7 @@ function Review() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [revealed, onRate, onUndo, editing]);
+  }, [revealed, onRate, onUndo, editing, variantBusy]);
 
   const activeId = session ? (previewId ?? currentCardId(session)) : undefined;
   const card = activeId ? cards.get(activeId) : undefined;
@@ -120,12 +129,14 @@ function Review() {
   function selectSessionCard(id: string) {
     if (!session || busy.current || editing) return;
     if (session.done.includes(id) || session.skipped.includes(id)) {
+      resetCardUi();
       setPreviewId(id);
       setRevealed(true);
       setAi(null);
       setAnswer('');
       setQuestion('');
     } else {
+      if(session.recallChecks?.[id] && currentCardId(session)!==id) return;
       const selected = cards.get(id);
       setSession(jumpTo(session, id, selected?.fsrs.state === State.New, Boolean(selected)));
       setPreviewId(null);
@@ -148,7 +159,7 @@ function Review() {
       const updated = await getDB().cards.get(editing.id);
       if (!updated) throw new Error('Card no longer exists');
       setCards(prev => new Map(prev).set(updated.id, updated));
-      setEditing(null); setAi(null); setAnswer(''); setQuestion('');
+      setEditing(null); resetCardUi();
     } catch (e) { setSaveError(e instanceof Error ? e.message : 'Could not save card'); }
     finally { busy.current = false; setSavingEdit(false); }
   }
@@ -167,12 +178,27 @@ function Review() {
     finally { busy.current = false; }
   }
 
+  async function varyQuestion() {
+    if(!card||revealed||variantBusy||answer.trim()||previewId)return;
+    const token=++variantToken.current;
+    setVariantBusy(true);setSaveError(null);
+    try {
+      const d=decks.get(card.deckId);
+      const res=await postAI('/api/tutor',{mode:'vary',front:card.front,back:card.back,subject:d?.subject,examBoard:d?.examBoard},AbortSignal.timeout(60000));
+      const data=await res.json();
+      if(token!==variantToken.current)return;
+      if(!res.ok||typeof data.text!=='string'||!data.text.trim())throw new Error('Question variation unavailable. Use the original card.');
+      setVariant({id:card.id,front:data.text.trim().slice(0,1000)});
+    }catch(e){if(token===variantToken.current)setSaveError(e instanceof Error?e.message:'Question variation unavailable.');}
+    finally{if(token===variantToken.current)setVariantBusy(false);}
+  }
+
   async function askAI(mode: 'hint' | 'explain' | 'check' | 'ask') {
     if (!card || ai?.loading) return;
     const deck = decks.get(card.deckId);
     setAi({ kind: mode, loading: true });
     try {
-      const res = await postAI('/api/tutor', { mode, front: card.front, back: card.back, subject: deck?.subject, examBoard: deck?.examBoard, userAnswer: answer || undefined, question: question || undefined, learningContext: relevantMemories(memories, card.topic, deck?.name) }, AbortSignal.timeout(60_000));
+      const res = await postAI('/api/tutor', { mode, front: variant?.id===card.id?variant.front:card.front, back: card.back, subject: deck?.subject, examBoard: deck?.examBoard, userAnswer: answer || undefined, question: question || undefined, learningContext: relevantMemories(memories, card.topic, deck?.name) }, AbortSignal.timeout(60_000));
       const data = await res.json().catch(() => null);
       if (!res.ok) setAi({ kind: mode, error: data?.error?.message ?? 'The AI is unavailable. Carry on revising without it.' });
       else setAi({ kind: mode, text: data.text, verdict: data.check?.verdict });
@@ -196,12 +222,14 @@ function Review() {
   }
 
   if (finished) {
-    const first = Object.values(session.progress).map((p) => p.grades[0]);
-    const ok = first.filter((g) => g >= 2).length;
+    const first = Object.entries(session.progress).filter(([id])=>!session.recallChecks?.[id]).map(([,p])=>p.grades[0]);
+    const checks=Object.entries(session.progress).filter(([id])=>session.recallChecks?.[id]).map(([,p])=>p.grades[0]);
+    const ok = first.filter((g) => g >= 3).length;
     return (
       <div className="panel stack study">
         <h1>Session complete</h1>
-        <p>{session.done.length} of {session.total} cards completed; {session.skipped.length} skipped. You recalled {ok} of {first.length} rated cards first time{first.length ? ` (${Math.round((100 * ok) / first.length)}%)` : ''}.</p>
+        <p>{session.done.length} of {session.total} cards completed; {session.skipped.length} skipped. You rated {ok} of {first.length} regular cards Good/Easy first time{first.length ? ` (${Math.round((100 * ok) / first.length)}%)` : ''}.</p>
+        {checks.length>0&&<p>Adaptive recall checks: {checks.filter(g=>g>=3).length}/{checks.length} Good or Easy. Weak checks are scheduled for follow-up.</p>}
         <p className="muted small">Your progress is saved on this device. Cards you struggled with will come back sooner.</p>
         <div className="row">
           <Link className="btn primary" href="/">Dashboard</Link>
@@ -241,7 +269,7 @@ function Review() {
                   const status = previewId === id ? 'Preview' : session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id ? 'Current' : session.queue.includes(id) ? 'Up next' : 'Not scheduled';
                   const siblings = Array.from(cards.values()).filter(c => c.deckId === item.deckId).sort(byPosition);
                   const index = siblings.findIndex(c => c.id === id);
-                  return <div key={id} className="study-nav-row"><button type="button" className={`study-nav-item ${status === 'Current' ? 'current' : status === 'Preview' ? 'preview' : ''}`} onClick={() => selectSessionCard(id)}>
+                  return <div key={id} className="study-nav-row"><button type="button" className={`study-nav-item ${status === 'Current' ? 'current' : status === 'Preview' ? 'preview' : ''}`} disabled={Boolean(session.recallChecks?.[id]&&status==='Up next')} onClick={() => selectSessionCard(id)}>
                     <span className="study-nav-number">{i + 1}</span><span className="study-nav-question">{item.front}<small className="study-nav-deck">{decks.get(item.deckId)?.name}</small></span><span className="study-nav-status">{status}</span>
                   </button><div className="row study-order-actions"><button type="button" className="btn sm icon-btn" aria-label={'Move card ' + (index + 1) + ' up'} disabled={index === 0} onClick={() => void reorderCard(item, -1)}>↑</button><button type="button" className="btn sm icon-btn" aria-label={'Move card ' + (index + 1) + ' down'} disabled={index === siblings.length - 1} onClick={() => void reorderCard(item, 1)}>↓</button></div></div>;
                 })}
@@ -254,8 +282,10 @@ function Review() {
 
       {previewId && <div className="banner warn row between"><span>Previewing a card you have already completed or skipped. It will not be rated again.</span><button className="btn sm" onClick={() => { setPreviewId(null); resetCardUi(); }}>Return to current card</button></div>}
       <div className="panel card-face" aria-live="polite">
-        <div className="row between card-face-toolbar"><span className="small muted">{decks.get(card.deckId)?.name}</span><button type="button" className="btn sm" disabled={ai?.loading} onClick={() => { if (!busy.current) { setSaveError(null); setNavigatorOpen(false); setEditing({ id: card.id, front: card.front, back: card.back, topic: card.topic ?? '' }); } }}>Edit card</button></div>
-        <div className="card-q"><Rich text={card.front} /></div>
+        <div className="row between card-face-toolbar"><span className="small muted">{decks.get(card.deckId)?.name}</span><button type="button" className="btn sm" disabled={ai?.loading||variantBusy} onClick={() => { if (!busy.current) { setSaveError(null); setNavigatorOpen(false); setEditing({ id: card.id, front: card.front, back: card.back, topic: card.topic ?? '' }); } }}>Edit card</button></div>
+        {session.recallChecks?.[card.id]&&<div className="small muted"><span className="badge">Recall check</span> A quick verification from earlier revision. Good/Easy won't move the due date.</div>}
+        <div className="card-q"><Rich text={variant?.id===card.id?variant.front:card.front} /></div>
+        {variant?.id===card.id&&<div className="small muted">AI rewording (may be imperfect). <button className="btn sm" onClick={()=>{setVariant(null);setAnswer('');}}>Use original</button></div>}
         {revealed && <div className="card-a"><Rich text={card.back} /></div>}
         {revealed && card.attribution && <div className="small muted">Source: {/^https:\/\//.test(card.sourceUrl ?? '') ? <a href={card.sourceUrl} target="_blank" rel="noreferrer noopener">{card.attribution}</a> : card.attribution}</div>}
         {revealed && card.unverified && <div className="small"><span className="badge warn">Unverified AI card: check it against your notes</span></div>}
@@ -265,8 +295,9 @@ function Review() {
         <>
           <textarea aria-label="Your answer (optional)" placeholder="Type your answer (optional; saved with your rating)" maxLength={12000} rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} />
           <div className="row">
-            <button className="btn primary" onClick={() => setRevealed(true)}>Show answer <kbd>Space</kbd></button>
+            <button className="btn primary" disabled={variantBusy} onClick={() => setRevealed(true)}>Show answer <kbd>Space</kbd></button>
             <button className="btn" onClick={skipCurrentCard}>Skip card</button>
+            {session.recallChecks?.[card.id]&&!variant&&<button className="btn" disabled={variantBusy||Boolean(answer.trim())} onClick={()=>void varyQuestion()}>{variantBusy?'Rewording…':'Try AI rewording (optional)'}</button>}
             <button className="btn" onClick={() => askAI('hint')} disabled={ai?.loading}>Hint</button>
             <button className="btn" onClick={onUndo} disabled={!session.steps.length}>Undo <kbd>Z</kbd></button>
           </div>

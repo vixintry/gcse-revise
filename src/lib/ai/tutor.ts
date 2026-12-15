@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { AIError, chat, realDeps, type AIConfig, type ChatMessage, type Deps } from './client';
 
 export interface TutorInput {
-  mode: 'hint' | 'explain' | 'ask' | 'check';
+  mode: 'hint' | 'explain' | 'ask' | 'check' | 'vary';
   front: string;
   back: string;
   subject?: string;
@@ -52,6 +52,8 @@ export async function tutor(i: TutorInput, config: AIConfig, deps: Deps = realDe
     messages = [{ role: 'system', content: `${base(i)} Give ONE short hint that nudges towards the answer WITHOUT stating it.` }, { role: 'user', content: card }];
   } else if (i.mode === 'explain') {
     messages = [{ role: 'system', content: `${base(i)} Explain why the answer is correct in 3-6 short sentences, with a memorable way to think about it.` }, { role: 'user', content: card }];
+  } else if (i.mode === 'vary') {
+    messages = [{ role: 'system', content: base(i) + ' Rephrase the card question as a single short GCSE question that tests exactly the same knowledge and has the same answer. Do not add new facts, change numbers or conditions, or reveal any part of the answer. Return only the question.' }, { role: 'user', content: card }];
   } else if (i.mode === 'ask') {
     if (!i.question?.trim()) throw new AIError('invalid_input', 'Type a question first.');
     messages = [{ role: 'system', content: base(i) }, { role: 'user', content: `${card}\n\nStudent question: ${i.question.slice(0, 1000)}` }];

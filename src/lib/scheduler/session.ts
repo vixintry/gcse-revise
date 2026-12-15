@@ -39,6 +39,7 @@ export interface Session {
   order: string[];
   total: number;
   steps: Step[];
+  recallChecks?: Record<string, {risk:number; reasons:string[]}>;
 }
 
 export const AGAIN_GAP = 4;
@@ -63,7 +64,9 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
   let { needed, goodStreak } = p;
   let gap: number | null = null; // null = card is finished
 
-  if (grade === 1) {
+  const check = Boolean(session.recallChecks?.[cardId]);
+  if (check) { gap = null; }
+  else if (grade === 1) {
     const misses = grades.filter((g) => g === 1).length;
     needed = 2;
     goodStreak = 0;
@@ -83,7 +86,8 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
   let commit: Grade | null = null;
   if (gap === null) {
     done.push(cardId);
-    commit = Math.min(...grades) as Grade;
+    // Successful early verification is evidence only; failures update FSRS once.
+    commit = check && grade >= 3 ? null : Math.min(...grades) as Grade;
   } else {
     queue.splice(Math.min(gap, queue.length), 0, cardId);
   }

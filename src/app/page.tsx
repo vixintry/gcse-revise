@@ -122,7 +122,7 @@ export default function Dashboard() {
       <GapsPanel decks={decks} cards={cards} />
 
       <section className="panel stack">
-        <div className="row between"><h2>Library</h2><Link className="btn" href="/history">Card history</Link></div>
+        <div className="row between"><h2>Library</h2><div className="row"><Link className="btn" href="/retention">Recall analytics</Link><Link className="btn" href="/history">Card history</Link></div></div>
         <TopicImport folders={folders} decks={decks} cards={cards}/>
         <p className="small muted">Organise your subjects and topics. Drag items to reorder them, or use the arrow controls. Revise an entire folder in one session.</p>
         {folderError && <div className="banner err" role="alert">{folderError}</div>}

@@ -51,9 +51,11 @@ function History(){
       {row.card&&<p className="small muted">Current next review: {stamp(row.card.due)} · FSRS reviews: {row.card.fsrs.reps} · Lapses: {row.card.fsrs.lapses}</p>}
       <button className="btn" onClick={exportHistory}>Export this card's history (JSON)</button></section>
       {!sessions.length&&<p className="muted">No rated attempts have been recorded for this card.</p>}
-      {sessions.map(s=><section className="panel stack" key={s.id}><div className="row between"><b>{stamp(s.firstAt)}</b><span className="badge">{s.attempts.some(r=>r.committed)?'Completed / scheduled':'Not scheduled in this session'}</span></div>
+      {sessions.map(s=><section className="panel stack" key={s.id}><div className="row between"><b>{stamp(s.firstAt)}</b><span className="badge">{s.attempts.some(r=>r.committed)?'Completed / scheduled':s.attempts.some(r=>r.recallCheck)?'Recall check · schedule unchanged':'Not scheduled in this session'}</span></div>
         <p><b>{s.attempts.map(r=>r.rating).join(' → ')}</b> · {s.attempts.length} attempt{s.attempts.length===1?'':'s'}</p>
-        {s.attempts.map(r=><div key={r.id} className="panel stack"><div className="row between"><b>Attempt {r.attempt} — {r.rating}: {ratingLabel(r.rating)}</b><span className="small muted">{stamp(r.ts)}</span></div>
+        {s.attempts.map(r=><div key={r.id} className="panel stack"><div className="row between"><b>Attempt {r.attempt} — {r.rating}: {ratingLabel(r.rating)}</b><span className="small muted">{stamp(r.ts)}{r.recallCheck?' · Recall check':''}</span></div>
+          {r.recallCheck&&<p className="small muted">Recall risk at selection: {r.recallCheck.risk}/100 · {r.recallCheck.reasons.join('; ')}</p>}
+          {r.presentedQuestion&&<div><b>AI-reworded question shown</b><p><Rich text={r.presentedQuestion}/></p></div>}
           <div><b>Your typed answer</b><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{r.typedAnswer===undefined?'Not captured (older record or other client).':r.typedAnswer.trim()?r.typedAnswer:'No typed answer — self-rated.'}</p></div>
           {r.cardSnapshot?<details><summary>Question and correct answer at this attempt</summary><p><Rich text={r.cardSnapshot.front}/></p><p><Rich text={r.cardSnapshot.back}/></p></details>:<p className="small muted">Historical card wording was not captured for this older attempt.</p>}
           <p className="small muted">{r.committed?'Schedule updated'+(r.scheduledGrade?' using grade '+r.scheduledGrade+' ('+ratingLabel(r.scheduledGrade)+')':' (exact scheduling grade was not captured)'):'No long-term schedule update on this attempt.'}{r.scheduledDue!==undefined?' · Next due: '+stamp(r.scheduledDue):''}</p>
@@ -63,7 +65,7 @@ function History(){
     </div>;
   }
   const filtered=rows.filter(r=>(filter==='all'||(filter==='rated'&&r.attempts.length>0)||(filter==='unrated'&&!!r.card&&!r.attempts.length)||(filter==='deleted'&&!r.card))&&[r.front,r.deckName].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
-  return <div className="stack"><div className="row between"><h1>Card history</h1><Link href="/">Dashboard</Link></div>
+  return <div className="stack"><div className="row between"><h1>Card history</h1><div className="row"><Link href="/retention">Recall analytics</Link><Link href="/">Dashboard</Link></div></div>
     <section className="panel stack"><p>All saved ratings across sessions, including cards you have never rated and retained records from deleted cards.</p><div className="row"><span className="badge">{cards.length} active cards</span><span className="badge">{reviews.length} saved ratings</span><span className="badge">{rows.filter(r=>!!r.card&&!r.attempts.length).length} never rated</span></div>
     <label>Search questions or deck names<input value={search} onChange={e=>{setSearch(e.target.value);setLimit(100);}} placeholder="Search history"/></label>
     <label>Filter<select value={filter} onChange={e=>{setFilter(e.target.value as typeof filter);setLimit(100);}}><option value="all">All cards</option><option value="rated">Rated</option><option value="unrated">Never rated</option><option value="deleted">Deleted cards with history</option></select></label></section>

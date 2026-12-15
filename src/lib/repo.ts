@@ -188,7 +188,7 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
      */
     async recordRating(input: {
       id: string; cardId: string; sessionId: string; attempt: number;
-      rating: Grade; commit: Grade | null; now?: Date; typedAnswer?: string;
+      rating: Grade; commit: Grade | null; now?: Date; typedAnswer?: string; recallCheck?: ReviewRec['recallCheck']; presentedQuestion?: string;
     }): Promise<{ duplicate: boolean }> {
       const now = input.now ?? new Date(clock.now());
       return db.transaction('rw', db.cards, db.reviews, db.decks, async () => {
@@ -200,11 +200,15 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
           id: input.id, cardId: card.id, deckId: card.deckId, sessionId: input.sessionId,
           attempt: input.attempt, rating: input.rating, ts: now.getTime(), committed: input.commit !== null, dirty: DIRTY,
           typedAnswer: input.typedAnswer,
+          recallCheck: input.recallCheck,
+          presentedQuestion: input.presentedQuestion,
           cardSnapshot: { front: card.front, back: card.back, topic: card.topic, deckName: deck?.name, subject: deck?.subject, examBoard: deck?.examBoard },
         };
         if (input.commit !== null) {
           rec.prevFsrs = card.fsrs;
           const next = scheduleCard(card.fsrs, input.commit, now);
+          // A weak early check must not postpone an existing due date.
+          if (input.recallCheck && next.due.getTime() > card.due) { next.due = new Date(card.due); next.scheduled_days = Math.max(0, Math.floor((card.due - now.getTime()) / 86400000)); }
           rec.scheduledGrade = input.commit;
           rec.scheduledDue = next.due.getTime();
           await db.cards.update(card.id, { fsrs: next, due: next.due.getTime(), schedAt: now.getTime(), dirty: DIRTY });

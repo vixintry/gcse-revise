@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { getDB } from '@/lib/db';
 import { useSync } from '@/components/SyncProvider';
 import { assemblePlan, replacePlan, patchPlanTask, rescheduleLate } from '@/lib/planner-store';
-import { isLate } from '@/lib/planner-schedule';
+import { isLate, canCarry } from '@/lib/planner-schedule';
 import { PLAN_KEY, parsePlan, currentWeek, localDate, progress, type PlanTask } from '@/lib/revision-plan';
 
 const fmt = (n: number) => `${Math.floor(n/60)}h ${n%60}m`;
@@ -45,18 +45,18 @@ export default function Planner() {
     void (async()=>{
       try{
         const migrated=await replacePlan(getDB(),parsePlan(legacy),true);
-        if(migrated){localStorage.removeItem(PLAN_KEY);if(!cancelled){setLegacy(null);setNotice('Previous local plan migrated.');}mgr?.requestSync(100);}
+        if(migrated){localStorage.removeItem(PLAN_KEY);setLegacy(null);if(!cancelled)setNotice('Previous local plan migrated.');mgr?.requestSync(100);}
       }catch(e){if(!cancelled)setError(e instanceof Error?e.message:'Could not migrate old plan.');}
     })();
     return()=>{cancelled=true;};
   },[legacy,data,cloudReady,mgr]);
   useEffect(()=>{
-    if(!plan||!cloudReady||snap.state==='syncing'||snap.state==='different_account')return;
+    if(!plan||!cloudReady||editing||snap.state==='syncing'||snap.state==='different_account')return;
     // Wait for the initial cloud pull. Afterwards local transactions keep offline work safe.
     void rescheduleLate(getDB(),today,nowMinutes).then(n=>{if(n){setNotice(`${n} overdue task${n===1?'':'s'} moved to available study time.`);mgr?.requestSync(100);}}).catch(e=>setError(String(e)));
-  },[plan,today,nowMinutes,cloudReady,snap.state,mgr]);
+  },[plan,today,nowMinutes,cloudReady,snap.state,mgr,editing]);
   async function patch(task:PlanTask,change:Partial<Omit<PlanTask,'id'>>){
-    if(!generation)return false;
+    if(!generation||snap.state==='different_account')return false;
     try{await patchPlanTask(getDB(),generation,task.id,change);setError('');request();return true;}
     catch(e){setError(e instanceof Error?e.message:'Could not save task.');return false;}
   }
@@ -81,7 +81,7 @@ export default function Planner() {
   const week=plan?.weeks.find(w=>w.id===weekId);
   const stats=progress(week?.tasks??[]);
   const overall=progress(plan?.weeks.flatMap(w=>w.tasks)??[]);
-  const late=plan?.weeks.flatMap(w=>w.tasks.filter(t=>isLate(t,today,nowMinutes)).map(t=>({t,w})))??[];
+  const late=plan?.weeks.flatMap(w=>w.tasks.filter(t=>isLate(t,today,nowMinutes)&&(canCarry(t)||t.day===today)).map(t=>({t,w})))??[];
   const days=week?[...new Set(week.tasks.map(t=>t.day))].sort():[];
   return <div className="stack">
     <div className="row between"><div><h1>Revision planner</h1><p className="muted">Weekly timetable, specific deliverables and exam preparation.</p></div><Link className="btn" href="/">Flashcards dashboard</Link></div>
@@ -107,14 +107,14 @@ export default function Planner() {
       </section>
       {late.length>0&&<section className="panel stack" style={{borderColor:'var(--again)'}}>
         <div className="row between"><h2 style={{color:'var(--again)'}}>{late.length} overdue task{late.length===1?'':'s'}</h2><button className="btn sm" onClick={async()=>{try{const n=await rescheduleLate(getDB(),today,nowMinutes);setNotice(n?`Moved ${n} task(s).`:'No safe free slots; remaining tasks stay overdue.');request();}catch(e){setError(String(e));}}}>Find catch-up slots</button></div>
-        <p className="small muted">Across all weeks. Open a task's week to complete or edit it. No extra work is placed on Mondays or protected rest days.</p>
+        <p className="small muted">Across all weeks. Older routine flashcard and review sessions remain in their original week. No extra work is placed on Mondays or protected rest days.</p>
         {late.slice(0,30).map(({t,w})=><div key={t.id} className="row between"><span>{t.subject}: {t.topic} <span className="small muted">({dayLabel(t.day)})</span></span><div className="row"><button className="btn sm" onClick={()=>{setWeekId(w.id);setOnlyOpen(false);setEditing({...t});}}>Open</button><button className="btn sm" onClick={()=>void patch(t,{done:true})}>Done</button></div></div>)}
         {late.length>30&&<p className="small muted">Showing the first 30; select earlier weeks to see the rest.</p>}
       </section>}
       {week&&days.map(day=><section key={day} className="panel stack">
         <div className="row between"><h2>{dayLabel(day)} {day===today&&<span className="badge">Today</span>}</h2><span className="small muted">{fmt(progress(week.tasks.filter(t=>t.day===day)).total)}</span></div>
         {week.tasks.filter(t=>t.day===day&&(!onlyOpen||!t.done)).sort((a,b)=>a.time.localeCompare(b.time)).map(t=><div key={t.id} style={{borderTop:'1px solid var(--line)',padding:'10px 8px',borderLeft:isLate(t,today,nowMinutes)?'3px solid var(--again)':t.originalDay&&!t.done?'3px solid var(--hard)':undefined,background:isLate(t,today,nowMinutes)?'var(--err-bg)':undefined}}>
-          <div className="row between"><label className="row" style={{fontSize:'1rem',color:'var(--ink)',flex:1}}><input type="checkbox" style={{width:'auto'}} checked={t.done} onChange={e=>void patch(t,{done:e.target.checked})}/><b style={{textDecoration:t.done?'line-through':'none'}}>{t.subject}: {t.topic}</b></label><button className="btn sm" onClick={()=>setEditing(editing?.id===t.id?null:{...t})}>Edit</button></div>
+          <div className="row between"><label className="row" style={{fontSize:'1rem',color:'var(--ink)',flex:1}}><input type="checkbox" style={{width:'auto'}} checked={t.done} disabled={t.subject==='Rest'||snap.state==='different_account'} onChange={e=>void patch(t,{done:e.target.checked})}/><b style={{textDecoration:t.done?'line-through':'none'}}>{t.subject}: {t.topic}</b></label><button className="btn sm" onClick={()=>setEditing(editing?.id===t.id?null:{...t})}>Edit</button></div>
           <p className="small muted">{t.time} · {t.minutes} min {isLate(t,today,nowMinutes)&&<span className="badge" style={{color:'var(--again)'}}>Overdue</span>} {t.originalDay&&<span className="badge warn">Rescheduled from {dayLabel(t.originalDay)}</span>}</p><p>{t.deliverable}</p>
           {t.subject==='Retain'&&<Link className="btn sm" href="/review?mode=due">Review due cards</Link>}
           {!['Retain','Rest','Weekly review','Spanish','Russian','English Literature'].includes(t.subject)&&<a className="btn sm" href="https://www.savemyexams.com/gcse/" target="_blank" rel="noreferrer">Save My Exams ↗</a>}

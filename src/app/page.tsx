@@ -6,9 +6,11 @@ import { getDB } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
 import { GapsPanel } from '@/components/GapsPanel';
 import { FolderTree } from '@/components/FolderTree';
+import { useSync } from '@/components/SyncProvider';
 import { DAY, accuracyByDay, countCards, deckAccuracy, estimatedRetention, recommend, upcomingWorkload } from '@/lib/stats';
 
 export default function Dashboard() {
+  const {snap}=useSync();
   const [storageError, setStorageError] = useState<string | null>(null);
   const decks = useLiveQuery(() => getDB().decks.toArray(), []);
   const folders = useLiveQuery(() => getDB().folders.toArray(), []);
@@ -72,7 +74,7 @@ export default function Dashboard() {
       <div className="row between">
         <div>
           <h1>{counts.due > 0 ? `${counts.due} card${counts.due === 1 ? '' : 's'} due` : 'Nothing due right now'}</h1>
-          <p className="muted">Data is stored on this device only. It is not synced to other devices or backed up.</p>
+          <p className="muted">{snap.state==='idle'&&snap.lastSyncAt&&snap.pending===0?'Your local library is synced to the cloud.':snap.state==='unconfigured'||snap.state==='signed_out'?'Data is stored on this device. Sign in to enable cloud sync.':'Data is saved on this device. Check Cloud sync for upload status.'}</p>
         </div>
         <div className="row">
           <Link className="btn primary" href="/review?mode=due">Start revision</Link>

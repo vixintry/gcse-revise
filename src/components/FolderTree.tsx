@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CardRec, Deck, Folder } from '@/lib/db';
-import { byPosition, itemKey, type LibraryItem } from '@/lib/order';
+import { byPosition, itemKey, visibleParents, type LibraryItem } from '@/lib/order';
 import { LIBRARY_COLOURS, LIBRARY_TEXT_STYLES, normaliseAppearance, type LibraryAppearance, type LibraryTextStyle } from '@/lib/libraryAppearance';
 
 type Props = {
@@ -54,9 +54,11 @@ export function FolderTree(props: Props) {
     }
     return result;
   };
+  const visible=visibleParents(folders);
+  const displaced=folders.filter(f=>!!f.parentId&&visible.folder(f)!==f.parentId).length+decks.filter(d=>!!d.folderId&&visible.deck(d)!==d.folderId).length;
   const children = (parent?: string): Entry[] => [
-    ...folders.filter(f => f.parentId === parent).map(f => ({ ...f, kind: 'folder' as const })),
-    ...decks.filter(d => d.folderId === parent).map(d => ({ ...d, kind: 'deck' as const })),
+    ...folders.filter(f => visible.folder(f) === parent).map(f => ({ ...f, kind: 'folder' as const })),
+    ...decks.filter(d => visible.deck(d) === parent).map(d => ({ ...d, kind: 'deck' as const })),
   ].sort(byPosition);
   function renderItems(parent?: string, ancestors = new Set<string>()): ReactNode {
     const items = children(parent);
@@ -64,6 +66,8 @@ export function FolderTree(props: Props) {
       const key = itemKey(item);
       const isFolder = item.kind === 'folder';
       if (isFolder && ancestors.has(item.id)) return null;
+      const storedParent=isFolder?item.parentId:item.folderId;
+      const orphan=!!storedParent&&storedParent!==parent;
       const closed = collapsed.includes(item.id);
       const appearance = normaliseAppearance(item.appearance);
       const blocked = isFolder ? descendants(item.id) : new Set<string>();
@@ -78,8 +82,8 @@ export function FolderTree(props: Props) {
             onDragEnd={() => { setDrag(null); setHover(null); }}>⠿</span>
           {isFolder ? <button type="button" className="library-name folder-toggle" aria-expanded={!closed}
             onClick={() => saveCollapsed(closed ? collapsed.filter(id => id !== item.id) : [...collapsed, item.id])}>
-            <span className="folder-chevron" aria-hidden="true">{closed ? '▸' : '▾'}</span><span className="library-icon-wrap"><LibraryIcon folder closed={closed}/></span><span className="library-title-group"><b className="library-title">{item.name}</b><small>{parent ? 'Folder' : 'Subject folder'} · {children(item.id).length} items</small></span>
-          </button> : <Link className="library-name" href={'/deck/' + item.id}><span className="library-icon-wrap"><LibraryIcon folder={false}/></span><span className="library-title-group"><b className="library-title">{item.name}</b><small>Deck · {cards.filter(c => c.deckId === item.id).length} cards</small></span></Link>}
+            <span className="folder-chevron" aria-hidden="true">{closed ? '▸' : '▾'}</span><span className="library-icon-wrap"><LibraryIcon folder closed={closed}/></span><span className="library-title-group"><b className="library-title">{item.name}</b><small>{parent ? 'Folder' : 'Subject folder'} · {children(item.id).length} items{orphan?' · Original parent unavailable':''}</small></span>
+          </button> : <Link className="library-name" href={'/deck/' + item.id}><span className="library-icon-wrap"><LibraryIcon folder={false}/></span><span className="library-title-group"><b className="library-title">{item.name}</b><small>Deck · {cards.filter(c => c.deckId === item.id).length} cards{orphan?' · Original folder unavailable':''}</small></span></Link>}
           <div className="library-actions">
             <button type="button" className="btn sm icon-btn" aria-label={'Move ' + item.name + ' up'} disabled={i === 0} onClick={() => move(-1)}>↑</button>
             <button type="button" className="btn sm icon-btn" aria-label={'Move ' + item.name + ' down'} disabled={i === items.length - 1} onClick={() => move(1)}>↓</button>
@@ -95,8 +99,8 @@ export function FolderTree(props: Props) {
                   <label>Title style<select aria-label={'Title style for ' + item.name} value={appearance.textStyle} onChange={e => props.onAppearance(item, { textStyle: e.target.value as LibraryTextStyle })}>{LIBRARY_TEXT_STYLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
                 </div>
                 <button className="btn sm" onClick={() => { const name = window.prompt('Rename', item.name); if (name?.trim()) { if (isFolder) props.onRenameFolder(item.id, name); else props.onRenameDeck(item.id, name); } }}>Rename</button>
-                <label>Move to folder<select aria-label={'Move ' + item.name + ' into folder'} value={parent ?? ''} onChange={e => { const dest = e.target.value || undefined; if (isFolder) props.onMoveFolder(item.id, dest); else props.onMoveDeck(item.id, dest); }}>
-                  <option value="">Root</option>{folders.filter(f => !blocked.has(f.id)).map(f => <option key={f.id} value={f.id}>{pathOf(f.id)}</option>)}
+                <label>Move to folder<select aria-label={'Move ' + item.name + ' into folder'} value={storedParent ?? ''} onChange={e => { const dest = e.target.value || undefined; if (isFolder) props.onMoveFolder(item.id, dest); else props.onMoveDeck(item.id, dest); }}>
+                  {orphan&&<option value={storedParent}>Original parent unavailable</option>}<option value="">Root</option>{folders.filter(f => !blocked.has(f.id)).map(f => <option key={f.id} value={f.id}>{pathOf(f.id)}</option>)}
                 </select></label>
                 {isFolder && <button className="btn sm danger" onClick={() => props.onDeleteFolder(item.id, item.name)}>Delete folder</button>}
               </div>
@@ -112,6 +116,7 @@ export function FolderTree(props: Props) {
       <button className="btn sm" onClick={() => saveCollapsed([])}>Expand all</button>
       <button className="btn sm" onClick={() => saveCollapsed(folders.map(f => f.id))}>Collapse all</button>
     </div></div>
+    {displaced>0&&<p className="banner warn" role="status">{displaced} item{displaced===1?' has':'s have'} an unavailable original folder. Shown at the root so you can access your cards. Original folder links are preserved; use Move to folder to reorganise when ready.</p>}
     <ul className="library-children library-root">{renderItems()}</ul>
     {!folders.length && !decks.length && <p className="muted small">Your library is empty. Create a folder or deck to get started.</p>}
   </div>;

@@ -1,7 +1,7 @@
 import { AppDB, type CardRec, type Deck, type Folder, type Diagnosis, type Memory, type MisconceptionStatus, type ReviewRec, type SyncTable } from './db';
 import { RULES, deriveMemories, reconcile } from './learning/misconceptions';
 import { newFsrsCard, scheduleCard, type Grade } from './scheduler/fsrs';
-import { byPosition, itemKey, moveItem, type LibraryItem } from './order';
+import { byPosition, itemKey, moveItem, type LibraryItem, visibleParents } from './order';
 import { normaliseAppearance, type LibraryAppearance } from './libraryAppearance';
 import { systemClock, type Clock } from './clock';
 
@@ -36,9 +36,10 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
     async reorderLibrary(parentId: string | undefined, source: LibraryItem, target: LibraryItem, now = new Date(clock.now())): Promise<void> {
       await db.transaction('rw', db.folders, db.decks, async () => {
         const [folders, decks] = await Promise.all([db.folders.toArray(), db.decks.toArray()]);
+        const visible=visibleParents(folders);
         const siblings = [
-          ...folders.filter(f => f.parentId === parentId).map(f => ({ ...f, kind: 'folder' as const })),
-          ...decks.filter(d => d.folderId === parentId).map(d => ({ ...d, kind: 'deck' as const })),
+          ...folders.filter(f => visible.folder(f) === parentId).map(f => ({ ...f, kind: 'folder' as const })),
+          ...decks.filter(d => visible.deck(d) === parentId).map(d => ({ ...d, kind: 'deck' as const })),
         ].sort(byPosition);
         const from = siblings.findIndex(x => itemKey(x) === itemKey(source));
         const to = siblings.findIndex(x => itemKey(x) === itemKey(target));

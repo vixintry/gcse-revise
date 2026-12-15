@@ -1,6 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useSync } from '@/components/SyncProvider';
+import { getDB } from '@/lib/db';
+import { prepareBackup, restoreBackup } from '@/lib/backup-restore';
 
 function openExisting(): Promise<IDBDatabase> {
   return new Promise((resolve,reject)=>{
@@ -32,6 +35,8 @@ async function snapshot(): Promise<Record<string,unknown>> {
   } finally {db.close();}
 }
 export default function BackupPage(){
+  const {mgr,snap}=useSync();
+  const [file,setFile]=useState<File|null>(null);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
@@ -47,9 +52,30 @@ export default function BackupPage(){
     }catch(e){setError(e instanceof Error?e.message:'Could not export backup.');}
     finally{setBusy(false);}
   }
+  async function restore(){
+    if(!file||!mgr||snap.state!=='idle'||snap.pending!==0||!snap.lastSyncAt||!snap.email)return;
+    setBusy(true);setMessage('');setError('');
+    try{
+      if(file.size>50_000_000)throw new Error('Backup is larger than 50 MB.');
+      const raw=await file.text();
+      const prepared=prepareBackup(raw);
+      const counts=prepared.rows.map(r=>r.table+': '+r.records.length).join(', ');
+      if(!window.confirm('Restore your private backup into '+snap.email+'? '+counts+'. Only an empty destination is allowed.'))return;
+      // Refresh before writing, so an existing cloud plan or deck is not overlooked.
+      await mgr.syncNow();
+      const latest=mgr.getSnapshot();
+      if(latest.state!=='idle'||latest.email!==snap.email||latest.pending!==0)throw new Error('Cloud sync is not ready. No backup was restored.');
+      const result=await restoreBackup(getDB(),raw);
+      setFile(null);
+      setMessage('Restored locally: '+result.map(r=>r.table+': '+r.count).join(', ')+'. Check Cloud sync for upload status.');
+      await mgr.refreshPending();
+      await mgr.syncNow();
+    }catch(e){setError(e instanceof Error?e.message:'Could not restore backup.');}
+    finally{setBusy(false);}
+  }
   return <div className="stack"><div className="row between"><h1>Back up Retain</h1><Link href="/account" className="btn">Cloud sync</Link></div>
     <section className="panel stack"><p>Download a read-only snapshot of the Retain database on this browser, including local cards, schedules, history, folders and planner records where present. This does not change or delete any records and does not export the login session or passwords.</p>
     <p className="small muted">Keep the backup private. It contains your personal study data. It is a local snapshot, not a full export of records that exist only in the cloud.</p>
     <button className="btn primary" disabled={busy} onClick={()=>void download()}>{busy?'Exporting…':'Download full backup'}</button>
-    {message&&<p role="status">{message}</p>}{error&&<p className="banner err" role="alert">{error}</p>}</section></div>;
+    </section><section className="panel stack"><h2>Restore into a new account</h2><p>Use an empty browser profile or a new local app port, sign into the new cloud account and sync first. Existing data will not be overwritten. Login credentials and old cloud account identifiers are not imported.</p><label htmlFor="restore-file">Select your private Retain backup</label><input id="restore-file" type="file" accept=".json,application/json" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/><button className="btn primary" disabled={busy||!file||snap.state!=='idle'||snap.pending!==0||!snap.lastSyncAt||!snap.email} onClick={()=>void restore()}>Restore to signed-in account</button>{snap.state!=='idle'&&<p className="small muted">Sign in and complete cloud sync to enable restoration.</p>}{message&&<p role="status">{message}</p>}{error&&<p className="banner err" role="alert">{error}</p>}</section></div>;
 }

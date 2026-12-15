@@ -20,6 +20,7 @@ export async function syncOnce(db: AppDB, remote: Remote, nowMs?: number, clock:
   await learnClockOffset(db, remote, clock);
   let pulled = 0, pushed = 0;
   for (const t of SYNC_TABLES) pulled += await pullTable(db, remote, t);
+  await db.meta.put({ key: 'plannerPulled', value: true });
   for (const t of SYNC_TABLES) pushed += await pushTable(db, remote, t);
   const deleted = await pushTombstones(db, remote);
   const at = nowMs ?? clock.now();

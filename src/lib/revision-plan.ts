@@ -1,4 +1,4 @@
-export type PlanTask = { id: string; day: string; time: string; minutes: number; subject: string; topic: string; deliverable: string; done: boolean };
+export type PlanTask = { id: string; day: string; time: string; minutes: number; subject: string; topic: string; deliverable: string; done: boolean; originalDay?: string };
 export type PlanWeek = { id: string; label: string; start: string; end: string; tasks: PlanTask[] };
 export type RevisionPlan = {
   version: 1;
@@ -33,7 +33,7 @@ export function parsePlan(raw: string): RevisionPlan {
     weeks.add(w.id);
     for (const t of w.tasks) {
       if (!obj(t) || typeof t.id !== 'string' || tasks.has(t.id) || !date(t.day) || t.day < w.start || t.day > w.end ||
-          !fields(t, ['time','subject','topic','deliverable']) || typeof t.minutes !== 'number' ||
+          (t.originalDay !== undefined && !date(t.originalDay)) || !fields(t, ['time','subject','topic','deliverable']) || typeof t.time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t.time) || typeof t.minutes !== 'number' ||
           !Number.isInteger(t.minutes) || t.minutes < 0 || t.minutes > 1440 || typeof t.done !== 'boolean') throw new Error('Invalid or duplicate task.');
       tasks.add(t.id);
     }

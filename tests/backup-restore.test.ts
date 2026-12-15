@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeCloud, device, type Device } from './fakeCloud';
-import { syncOnce } from '@/lib/sync/engine';
+import { syncOnce, migrateLocalAccount } from '@/lib/sync/engine';
 import { restoreBackup } from '@/lib/backup-restore';
 import { SYNC_TABLES } from '@/lib/sync/serialize';
 
@@ -32,5 +32,31 @@ describe('backup migration',()=>{
     await syncOnce(c.db,c.remote);
     await expect(restoreBackup(c.db,JSON.stringify({...raw,folders:[{id:'x'}]}))).rejects.toThrow('folders');
     expect(await c.db.cards.count()).toBe(0);
+  });
+});
+
+describe('explicit same-browser migration',()=>{
+  it('preserves local records, changes ownership and uploads to a new empty account',async()=>{
+    const old=new FakeCloud(),fresh=new FakeCloud(),a=dev(old,'old'),b=dev(fresh,'new');
+    const deck=await a.repo.createDeck({name:'Chemistry'});
+    await syncOnce(a.db,a.remote);
+    await expect(syncOnce(a.db,b.remote)).rejects.toThrow('different account');
+    await migrateLocalAccount(a.db,b.remote,'new');
+    expect((await a.db.meta.get('userId'))?.value).toBe('new');
+    expect(await a.db.meta.get('lastSyncAt')).toBeUndefined();
+    expect((await a.db.decks.get(deck.id))?.dirty).toBe(1);
+    await syncOnce(a.db,b.remote);
+    await syncOnce(b.db,b.remote);
+    expect((await b.db.decks.get(deck.id))?.name).toBe('Chemistry');
+    expect(old.count('old','decks')).toBe(1);
+  });
+  it('rejects a nonempty destination without changing ownership',async()=>{
+    const a=dev(new FakeCloud(),'old'),b=dev(new FakeCloud(),'new');
+    await a.repo.createDeck({name:'Original'});
+    await b.repo.createDeck({name:'Existing'});
+    await syncOnce(a.db,a.remote);await syncOnce(b.db,b.remote);
+    await expect(migrateLocalAccount(a.db,b.remote,'new')).rejects.toThrow('already contains records');
+    expect((await a.db.meta.get('userId'))?.value).toBe('old');
+    expect(await a.db.decks.count()).toBe(1);
   });
 });

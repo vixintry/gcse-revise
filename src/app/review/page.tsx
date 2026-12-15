@@ -285,7 +285,7 @@ function Review() {
         <div className="row between card-face-toolbar"><span className="small muted">{decks.get(card.deckId)?.name}</span><button type="button" className="btn sm" disabled={ai?.loading||variantBusy} onClick={() => { if (!busy.current) { setSaveError(null); setNavigatorOpen(false); setEditing({ id: card.id, front: card.front, back: card.back, topic: card.topic ?? '' }); } }}>Edit card</button></div>
         {session.recallChecks?.[card.id]&&<div className="small muted"><span className="badge">Recall check</span> A quick verification from earlier revision. Good/Easy won't move the due date.</div>}
         <div className="card-q"><Rich text={variant?.id===card.id?variant.front:card.front} /></div>
-        {variant?.id===card.id&&<div className="small muted">AI rewording (may be imperfect). <button className="btn sm" onClick={()=>{setVariant(null);setAnswer('');}}>Use original</button></div>}
+        {variant?.id===card.id&&<div className="small muted">AI rewording (may be imperfect). {!revealed&&<button className="btn sm" onClick={()=>{setVariant(null);setAnswer('');}}>Use original</button>}</div>}
         {revealed && <div className="card-a"><Rich text={card.back} /></div>}
         {revealed && card.attribution && <div className="small muted">Source: {/^https:\/\//.test(card.sourceUrl ?? '') ? <a href={card.sourceUrl} target="_blank" rel="noreferrer noopener">{card.attribution}</a> : card.attribution}</div>}
         {revealed && card.unverified && <div className="small"><span className="badge warn">Unverified AI card: check it against your notes</span></div>}
@@ -293,7 +293,7 @@ function Review() {
 
       {!revealed && !previewId && (
         <>
-          <textarea aria-label="Your answer (optional)" placeholder="Type your answer (optional; saved with your rating)" maxLength={12000} rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} />
+          <textarea aria-label="Your answer (optional)" placeholder="Type your answer (optional; saved with your rating)" maxLength={12000} rows={2} value={answer} disabled={variantBusy} onChange={(e) => setAnswer(e.target.value)} />
           <div className="row">
             <button className="btn primary" disabled={variantBusy} onClick={() => setRevealed(true)}>Show answer <kbd>Space</kbd></button>
             <button className="btn" onClick={skipCurrentCard}>Skip card</button>

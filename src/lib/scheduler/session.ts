@@ -39,7 +39,7 @@ export interface Session {
   order: string[];
   total: number;
   steps: Step[];
-  recallChecks?: Record<string, {risk:number; reasons:string[]}>;
+  recallChecks?: Record<string, {risk:number; reasons:string[]; features?:number[]}>;
 }
 
 export const AGAIN_GAP = 4;

@@ -7,7 +7,7 @@ import { fail, handleError, readBody } from '@/lib/ai/http';
 export const runtime = 'nodejs';
 
 const Body = z.object({
-  mode: z.enum(['hint', 'explain', 'ask', 'check', 'vary']),
+  mode: z.enum(['hint', 'explain', 'ask', 'check', 'vary', 'patterns']),
   front: z.string().min(1).max(1000),
   back: z.string().min(1).max(2000),
   subject: z.string().max(60).optional(),

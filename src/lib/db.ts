@@ -71,7 +71,7 @@ export interface ReviewRec {
   /** Actual grade applied to long-term scheduling (may differ from the clicked rating). */
   scheduledGrade?: 1 | 2 | 3 | 4;
   scheduledDue?: number;
-  recallCheck?: { risk: number; reasons: string[] };
+  recallCheck?: { risk: number; reasons: string[]; features?: number[] };
   presentedQuestion?: string;
   dirty?: 0 | 1;
 }

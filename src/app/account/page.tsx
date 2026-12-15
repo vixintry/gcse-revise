@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { useSync } from '@/components/SyncProvider';
 
 const when = (ts?: number) => (ts ? new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
@@ -17,7 +18,7 @@ export default function AccountPage() {
   if (!mgr.configured) {
     return (
       <div className="stack">
-        <h1>Cloud sync</h1>
+        <div className="row between"><h1>Cloud sync</h1><Link href="/backup" className="btn">Back up data</Link></div>
         <div className="panel stack">
           <p>Cloud sync is not set up yet, so everything is stored on this device only.</p>
           <p className="muted small">To turn it on, create a free Supabase project, run the SQL setup file, and add <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to <code>.env.local</code>. The README has step-by-step instructions. Restart the app after saving the file.</p>
@@ -35,7 +36,7 @@ export default function AccountPage() {
 
   return (
     <div className="stack">
-      <h1>Cloud sync</h1>
+      <div className="row between"><h1>Cloud sync</h1><Link href="/backup" className="btn">Back up data</Link></div>
 
       {signedOut && (
         <section className="panel stack">

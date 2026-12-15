@@ -21,7 +21,7 @@ export function assemblePlan(records: PlannerRecord[]): RevisionPlan|null {
 export async function replacePlan(db:AppDB, input:RevisionPlan, onlyIfEmpty=false):Promise<boolean>{
   const p=parsePlan(JSON.stringify(input));
   const {weeks,...metadata}=p;
-  const generation=crypto.randomUUID();
+  const generation=typeof crypto!=='undefined'&&'randomUUID' in crypto?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   return db.transaction('rw',db.planner_records,db.tombstones,async()=>{
     const previous=await db.planner_records.get(HEADER);
     if(previous&&onlyIfEmpty)return false;
@@ -50,6 +50,7 @@ export async function patchPlanTask(db:AppDB, generation:string, taskId:string, 
     const w=header.weeks.find(w=>w.start<=task.day&&task.day<=w.end);
     if(!w)throw new Error('Choose a date within the plan.');
     parsePlan(JSON.stringify({...header.plan,weeks:[{...w,tasks:[task]}]}));
+    if(new TextEncoder().encode(JSON.stringify(task)).length>145000)throw new Error('Task exceeds the cloud size limit.');
     const now=nextStamp(row);
     const {done,...edit}=patch;
     await db.planner_records.put({...row,task,updatedAt:now,dirty:1,editAt:Object.keys(edit).length?now:row.editAt,doneAt:done!==undefined?now:row.doneAt});

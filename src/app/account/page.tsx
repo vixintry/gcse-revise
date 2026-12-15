@@ -12,6 +12,8 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [backupConfirmed,setBackupConfirmed] = useState(false);
+  const [targetHost,setTargetHost] = useState('');
 
   if (!mgr) return <p className="muted">Loading…</p>;
 
@@ -74,7 +76,22 @@ export default function AccountPage() {
             <button className="btn primary" disabled={busy || snap.state === 'syncing'} onClick={() => run(() => mgr.syncNow())}>{snap.state === 'syncing' ? 'Syncing…' : 'Sync now'}</button>
             <button className="btn" disabled={busy} onClick={() => { if (snap.pending === 0 || confirm(`${snap.pending} changes are not in the cloud yet. They stay on this device, but will not reach your other devices until you sign in again. Sign out anyway?`)) run(() => mgr.signOut()); }}>Sign out</button>
           </div>
-          <p className="small muted">Signing out keeps your data on this device. To start completely fresh on this device, clear this site's data in your browser settings.</p>
+          <p className="small muted">Signing out keeps your data on this device.</p>
+          <p className="small muted">Connected project: <code>{mgr.projectHost}</code></p>
+          {snap.state === 'different_account' && (
+            <div className="stack">
+              <h3>Move my local study data to my new cloud account</h3>
+              <p>Only use this if both the local data and the new account belong to you. Close other Retain tabs. Your existing cards, reviews, decks and planner records will stay on this browser. The new account must be empty. Nothing is deleted from the old cloud.</p>
+              <Link href="/backup" className="btn">Download a fresh full backup first</Link>
+              <label><input type="checkbox" checked={backupConfirmed} onChange={e=>setBackupConfirmed(e.target.checked)}/> I have saved a full backup and own both accounts.</label>
+              <label htmlFor="target-host">Type the new project hostname from your Supabase dashboard (without https://)</label>
+              <input id="target-host" value={targetHost} onChange={e=>setTargetHost(e.target.value)} placeholder="your-new-project.supabase.co"/>
+              <button className="btn primary" disabled={busy || !backupConfirmed || targetHost.trim()!==mgr.projectHost || !snap.email} onClick={()=>{
+                const destination=snap.email;
+                if(destination && window.confirm('Move the local study records to '+destination+' on '+targetHost.trim()+'? Only continue if this is your new account.')) void run(()=>mgr.migrateToCurrentAccount(targetHost.trim(),destination));
+              }}>Move local data to new account</button>
+            </div>
+          )}
         </section>
       )}
 

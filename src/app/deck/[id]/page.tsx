@@ -7,6 +7,7 @@ import { getDB, type CardRec } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
 import { State } from '@/lib/scheduler/fsrs';
 import { GeneratePanel } from '@/components/GeneratePanel';
+import { BulkCardImport } from '@/components/BulkCardImport';
 import { OakImport } from '@/components/OakImport';
 import { Rich } from '@/components/Rich';
 import { byPosition } from '@/lib/order';
@@ -73,6 +74,7 @@ export default function DeckPage() {
         }}
       />
 
+      <BulkCardImport existingFronts={cards.map(c=>c.front)} onAdd={items=>repo().addCards(deck.id,items).then(()=>undefined)} />
       <GeneratePanel deck={deck} existingFronts={cards.map((c) => c.front)} incoming={incoming} onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)} />
 
       <section className="panel">

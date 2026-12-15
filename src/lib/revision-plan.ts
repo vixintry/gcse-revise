@@ -1,0 +1,56 @@
+export type PlanTask = { id: string; day: string; time: string; minutes: number; subject: string; topic: string; deliverable: string; done: boolean };
+export type PlanWeek = { id: string; label: string; start: string; end: string; tasks: PlanTask[] };
+export type RevisionPlan = {
+  version: 1;
+  title: string;
+  deadline: string;
+  assumptions: string[];
+  subjects: { name: string; board: string; current: string; target: string; priority: string; method: string }[];
+  phases: { period: string; goal: string }[];
+  guidance: string[];
+  weeks: PlanWeek[];
+};
+export const PLAN_KEY = 'retain.revision-plan.v1';
+const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
+const fields = (v: unknown, keys: string[]) => obj(v) && keys.every(k => typeof v[k] === 'string');
+const date = (v: unknown): v is string => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(v + 'T00:00:00Z');
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
+export function parsePlan(raw: string): RevisionPlan {
+  const p: unknown = JSON.parse(raw);
+  if (!obj(p) || p.version !== 1 || typeof p.title !== 'string' || !date(p.deadline) ||
+      !strings(p.assumptions) || !strings(p.guidance) ||
+      !Array.isArray(p.subjects) || !p.subjects.every(x => fields(x, ['name','board','current','target','priority','method'])) ||
+      !Array.isArray(p.phases) || !p.phases.every(x => fields(x, ['period','goal'])) ||
+      !Array.isArray(p.weeks) || !p.weeks.length) throw new Error('Invalid revision plan format.');
+  const weeks = new Set<string>(), tasks = new Set<string>();
+  for (const w of p.weeks) {
+    if (!obj(w) || typeof w.id !== 'string' || weeks.has(w.id) || typeof w.label !== 'string' ||
+        !date(w.start) || !date(w.end) || w.start > w.end || !Array.isArray(w.tasks)) throw new Error('Invalid or duplicate week.');
+    weeks.add(w.id);
+    for (const t of w.tasks) {
+      if (!obj(t) || typeof t.id !== 'string' || tasks.has(t.id) || !date(t.day) || t.day < w.start || t.day > w.end ||
+          !fields(t, ['time','subject','topic','deliverable']) || typeof t.minutes !== 'number' ||
+          !Number.isInteger(t.minutes) || t.minutes < 0 || t.minutes > 1440 || typeof t.done !== 'boolean') throw new Error('Invalid or duplicate task.');
+      tasks.add(t.id);
+    }
+  }
+  return p as unknown as RevisionPlan;
+}
+export function localDate(d = new Date()): string {
+  return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+}
+export function currentWeek(plan: RevisionPlan, today: string): string {
+  return plan.weeks.find(w => w.start <= today && today <= w.end)?.id ??
+    plan.weeks.find(w => w.start > today)?.id ?? plan.weeks[plan.weeks.length - 1].id;
+}
+export function progress(tasks: PlanTask[]) {
+  const total = tasks.reduce((n,t) => n+t.minutes,0);
+  return { count: tasks.length, done: tasks.filter(t=>t.done).length, total, completed: tasks.filter(t=>t.done).reduce((n,t)=>n+t.minutes,0) };
+}
+export function updateTask(plan: RevisionPlan, weekId: string, taskId: string, patch: Partial<Pick<PlanTask,'done'|'topic'|'deliverable'|'day'|'time'|'minutes'|'subject'>>): RevisionPlan {
+  return { ...plan, weeks: plan.weeks.map(w => w.id === weekId ? { ...w, tasks: w.tasks.map(t => t.id === taskId ? {...t,...patch} : t) } : w) };
+}

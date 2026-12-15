@@ -97,7 +97,7 @@ export default function AccountPage() {
 
       <section className="panel stack">
         <h2>What is stored in the cloud</h2>
-        <p className="small muted">Your folders, library order, colours, decks, cards, review history, knowledge-gap patterns, learning notes, revision timetable, task completion and rescheduled dates, in a database that only your account can read. The text you paste to generate cards is sent to your AI provider to make the cards, but is not stored by this app. Your AI key never leaves your computer. You sign in with your password; it is handled by Supabase and never stored by this app.</p>
+        <p className="small muted">Your folders, library order, colours, decks, cards, review history (including optional typed responses and the question/answer at the time of each new rating), knowledge-gap patterns, learning notes, revision timetable, task completion and rescheduled dates, in a database that only your account can read. The text you paste to generate cards is sent to your AI provider to make the cards, but is not stored by this app. Your AI key never leaves your computer. You sign in with your password; it is handled by Supabase and never stored by this app.</p>
       </section>
     </div>
   );

@@ -110,6 +110,7 @@ export default function DeckPage() {
                     <span className="drag-grip" draggable aria-hidden="true" title="Drag to reorder" onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); setDragCard(c.id); }} onDragEnd={() => { setDragCard(null); setDropCard(null); }}>⠿</span>
                     <button className="btn sm icon-btn" aria-label={'Move card ' + (i + 1) + ' up'} disabled={i === 0} onClick={() => run(() => repo().reorderCards(id, c.id, cards[i - 1].id), 'Could not reorder cards')}>↑</button>
                     <button className="btn sm icon-btn" aria-label={'Move card ' + (i + 1) + ' down'} disabled={i === cards.length - 1} onClick={() => run(() => repo().reorderCards(id, c.id, cards[i + 1].id), 'Could not reorder cards')}>↓</button>
+                    <Link className="btn sm" href={'/history?card=' + encodeURIComponent(c.id)}>History</Link>
                     <button className="btn sm" onClick={() => setEditing({ id: c.id, front: c.front, back: c.back, topic: c.topic ?? '' })}>Edit</button>
                     <button className="btn sm danger" onClick={() => { if (confirm('Delete this card?')) run(() => repo().deleteCard(c.id), 'Could not delete'); }}>Delete</button>
                   </div>

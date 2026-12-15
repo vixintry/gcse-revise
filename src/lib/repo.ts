@@ -188,20 +188,25 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
      */
     async recordRating(input: {
       id: string; cardId: string; sessionId: string; attempt: number;
-      rating: Grade; commit: Grade | null; now?: Date;
+      rating: Grade; commit: Grade | null; now?: Date; typedAnswer?: string;
     }): Promise<{ duplicate: boolean }> {
       const now = input.now ?? new Date(clock.now());
-      return db.transaction('rw', db.cards, db.reviews, async () => {
+      return db.transaction('rw', db.cards, db.reviews, db.decks, async () => {
         if (await db.reviews.get(input.id)) return { duplicate: true };
         const card = await db.cards.get(input.cardId);
         if (!card) throw new Error('Card no longer exists');
+        const deck = await db.decks.get(card.deckId);
         const rec: ReviewRec = {
           id: input.id, cardId: card.id, deckId: card.deckId, sessionId: input.sessionId,
           attempt: input.attempt, rating: input.rating, ts: now.getTime(), committed: input.commit !== null, dirty: DIRTY,
+          typedAnswer: input.typedAnswer,
+          cardSnapshot: { front: card.front, back: card.back, topic: card.topic, deckName: deck?.name, subject: deck?.subject, examBoard: deck?.examBoard },
         };
         if (input.commit !== null) {
           rec.prevFsrs = card.fsrs;
           const next = scheduleCard(card.fsrs, input.commit, now);
+          rec.scheduledGrade = input.commit;
+          rec.scheduledDue = next.due.getTime();
           await db.cards.update(card.id, { fsrs: next, due: next.due.getTime(), schedAt: now.getTime(), dirty: DIRTY });
         }
         await db.reviews.add(rec);

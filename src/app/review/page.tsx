@@ -82,12 +82,12 @@ function Review() {
     const eventId = uid();
     const r = rate(session, grade, eventId);
     try {
-      await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit });
+      await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit, typedAnswer: answer });
       setSession(r.session); resetCardUi();
     } catch {
       setSaveError('This rating could not be saved on this device, so it was not counted. Press the rating again to retry.');
     } finally { busy.current = false; }
-  }, [session, repo, revealed, previewId, editing]);
+  }, [session, repo, revealed, previewId, editing, answer]);
 
   const onUndo = useCallback(async () => {
     if (!session || !repo || busy.current || editing) return;
@@ -263,7 +263,7 @@ function Review() {
 
       {!revealed && !previewId && (
         <>
-          <textarea aria-label="Your answer (optional)" placeholder="Type your answer (optional)" rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} />
+          <textarea aria-label="Your answer (optional)" placeholder="Type your answer (optional; saved with your rating)" maxLength={12000} rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} />
           <div className="row">
             <button className="btn primary" onClick={() => setRevealed(true)}>Show answer <kbd>Space</kbd></button>
             <button className="btn" onClick={skipCurrentCard}>Skip card</button>

@@ -64,6 +64,13 @@ export interface ReviewRec {
   /** true when this rating changed the FSRS schedule */
   committed: boolean;
   prevFsrs?: Card;
+  /** Optional for legacy records. Empty string means a rated attempt with no typed response. */
+  typedAnswer?: string;
+  /** Preserve the question and answer as they were when this attempt was recorded. */
+  cardSnapshot?: { front: string; back: string; topic?: string; deckName?: string; subject?: string; examBoard?: string };
+  /** Actual grade applied to long-term scheduling (may differ from the clicked rating). */
+  scheduledGrade?: 1 | 2 | 3 | 4;
+  scheduledDue?: number;
   dirty?: 0 | 1;
 }
 

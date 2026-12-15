@@ -71,7 +71,7 @@ export default function Planner() {
           <p className="small muted">{t.time} · {t.minutes} min</p><p>{t.deliverable}</p>
           {t.subject==='Retain'&&<Link className="btn sm" href="/review?mode=due">Review due cards</Link>}
           {!['Retain','Rest','Weekly review','Spanish','Russian','English Literature'].includes(t.subject)&&<a className="btn sm" href="https://www.savemyexams.com/gcse/" target="_blank" rel="noreferrer">Save My Exams ↗</a>}
-          {editing?.id===t.id&&<form className="stack" onSubmit={e=>{e.preventDefault();if(save(updateTask(plan,week.id,t.id,editing)))setEditing(null);}}>
+          {editing?.id===t.id&&<form className="stack" onSubmit={e=>{e.preventDefault();if(save(updateTask(plan,week.id,t.id,{subject:editing.subject,topic:editing.topic,deliverable:editing.deliverable,day:editing.day,time:editing.time,minutes:editing.minutes})))setEditing(null);}}>
             <label>Subject<input required value={editing.subject} onChange={e=>setEditing({...editing,subject:e.target.value})}/></label>
             <label>Topic<input required value={editing.topic} onChange={e=>setEditing({...editing,topic:e.target.value})}/></label>
             <label>Deliverable<textarea required value={editing.deliverable} onChange={e=>setEditing({...editing,deliverable:e.target.value})}/></label>

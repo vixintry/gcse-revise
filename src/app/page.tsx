@@ -11,7 +11,7 @@ import { useSync } from '@/components/SyncProvider';
 import { DAY, accuracyByDay, countCards, deckAccuracy, estimatedRetention, recommend, upcomingWorkload } from '@/lib/stats';
 
 export default function Dashboard() {
-  const {snap}=useSync();
+  const {mgr,snap}=useSync();
   const [storageError, setStorageError] = useState<string | null>(null);
   const decks = useLiveQuery(() => getDB().decks.toArray(), []);
   const folders = useLiveQuery(() => getDB().folders.toArray(), []);
@@ -146,6 +146,20 @@ export default function Dashboard() {
           onReorder={(parentId, source, target) => makeRepo(getDB()).reorderLibrary(parentId, source, target).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not reorder library'))}
           onMoveDeck={(id, folderId) => makeRepo(getDB()).moveDeck(id, folderId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move deck'))}
           onRenameDeck={(id, name) => makeRepo(getDB()).renameDeck(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename deck'))}
+          onDeleteDeck={async (id, name) => {
+            setFolderError(null);
+            if (snap.state === 'different_account') { setFolderError('Resolve the cloud account mismatch before deleting decks.'); return; }
+            try {
+              const db = getDB();
+              const count = await db.cards.where('deckId').equals(id).count();
+              if (!window.confirm('Delete "' + name + '" and its ' + count + ' card' + (count === 1 ? '' : 's') + '? This cannot be undone in Retain. Past review statistics are kept. The deletion will sync to your other devices.')) return;
+              await makeRepo(db).deleteDeck(id);
+              void mgr?.refreshPending();
+              mgr?.requestSync(100);
+            } catch (err) {
+              setFolderError(err instanceof Error ? err.message : 'Could not delete deck');
+            }
+          }}
           onMoveFolder={(id, parentId) => makeRepo(getDB()).moveFolder(id, parentId).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not move folder'))}
           onRenameFolder={(id, name) => makeRepo(getDB()).renameFolder(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename folder'))}
           onDeleteFolder={(id, name) => { if (confirm('Delete "' + name + '"? Its contents will be moved to its parent, not deleted.')) makeRepo(getDB()).deleteFolder(id).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not delete folder')); }}

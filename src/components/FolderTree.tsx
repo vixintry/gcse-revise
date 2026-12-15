@@ -11,6 +11,7 @@ type Props = {
   onReorder: (parentId: string | undefined, source: LibraryItem, target: LibraryItem) => void;
   onMoveDeck: (deckId: string, folderId?: string) => void;
   onRenameDeck: (deckId: string, name: string) => void;
+  onDeleteDeck: (deckId: string, name: string) => void;
   onMoveFolder: (folderId: string, parentId?: string) => void;
   onRenameFolder: (folderId: string, name: string) => void;
   onDeleteFolder: (folderId: string, name: string) => void;
@@ -102,7 +103,7 @@ export function FolderTree(props: Props) {
                 <label>Move to folder<select aria-label={'Move ' + item.name + ' into folder'} value={storedParent ?? ''} onChange={e => { const dest = e.target.value || undefined; if (isFolder) props.onMoveFolder(item.id, dest); else props.onMoveDeck(item.id, dest); }}>
                   {orphan&&<option value={storedParent}>Original parent unavailable</option>}<option value="">Root</option>{folders.filter(f => !blocked.has(f.id)).map(f => <option key={f.id} value={f.id}>{pathOf(f.id)}</option>)}
                 </select></label>
-                {isFolder && <button className="btn sm danger" onClick={() => props.onDeleteFolder(item.id, item.name)}>Delete folder</button>}
+                {isFolder ? <button type="button" className="btn sm danger" onClick={() => props.onDeleteFolder(item.id, item.name)}>Delete folder</button> : <button type="button" className="btn sm danger" onClick={() => props.onDeleteDeck(item.id, item.name)}>Delete deck</button>}
               </div>
             </details>
           </div>

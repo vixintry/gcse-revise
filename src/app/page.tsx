@@ -6,6 +6,7 @@ import { getDB } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
 import { GapsPanel } from '@/components/GapsPanel';
 import { FolderTree } from '@/components/FolderTree';
+import { TopicImport } from '@/components/TopicImport';
 import { useSync } from '@/components/SyncProvider';
 import { DAY, accuracyByDay, countCards, deckAccuracy, estimatedRetention, recommend, upcomingWorkload } from '@/lib/stats';
 
@@ -122,6 +123,7 @@ export default function Dashboard() {
 
       <section className="panel stack">
         <h2>Library</h2>
+        <TopicImport folders={folders} decks={decks} cards={cards}/>
         <p className="small muted">Organise your subjects and topics. Drag items to reorder them, or use the arrow controls. Revise an entire folder in one session.</p>
         {folderError && <div className="banner err" role="alert">{folderError}</div>}
         <form className="row" onSubmit={async (e) => {

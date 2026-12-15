@@ -27,10 +27,12 @@ export function parsePlan(raw: string): RevisionPlan {
       !Array.isArray(p.phases) || !p.phases.every(x => fields(x, ['period','goal'])) ||
       !Array.isArray(p.weeks) || !p.weeks.length) throw new Error('Invalid revision plan format.');
   const weeks = new Set<string>(), tasks = new Set<string>();
+  let lastEnd = '';
   for (const w of p.weeks) {
     if (!obj(w) || typeof w.id !== 'string' || weeks.has(w.id) || typeof w.label !== 'string' ||
-        !date(w.start) || !date(w.end) || w.start > w.end || !Array.isArray(w.tasks)) throw new Error('Invalid or duplicate week.');
+        !date(w.start) || !date(w.end) || w.start > w.end || w.start <= lastEnd || !Array.isArray(w.tasks)) throw new Error('Invalid or duplicate week.');
     weeks.add(w.id);
+    lastEnd = w.end;
     for (const t of w.tasks) {
       if (!obj(t) || typeof t.id !== 'string' || tasks.has(t.id) || !date(t.day) || t.day < w.start || t.day > w.end ||
           (t.originalDay !== undefined && !date(t.originalDay)) || !fields(t, ['time','subject','topic','deliverable']) || typeof t.time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t.time) || typeof t.minutes !== 'number' ||
@@ -48,8 +50,9 @@ export function currentWeek(plan: RevisionPlan, today: string): string {
     plan.weeks.find(w => w.start > today)?.id ?? plan.weeks[plan.weeks.length - 1].id;
 }
 export function progress(tasks: PlanTask[]) {
-  const total = tasks.reduce((n,t) => n+t.minutes,0);
-  return { count: tasks.length, done: tasks.filter(t=>t.done).length, total, completed: tasks.filter(t=>t.done).reduce((n,t)=>n+t.minutes,0) };
+  const work = tasks.filter(t=>t.subject!=='Rest');
+  const total = work.reduce((n,t) => n+t.minutes,0);
+  return { count: work.length, done: work.filter(t=>t.done).length, total, completed: work.filter(t=>t.done).reduce((n,t)=>n+t.minutes,0) };
 }
 export function updateTask(plan: RevisionPlan, weekId: string, taskId: string, patch: Partial<Pick<PlanTask,'done'|'topic'|'deliverable'|'day'|'time'|'minutes'|'subject'>>): RevisionPlan {
   return { ...plan, weeks: plan.weeks.map(w => w.id === weekId ? { ...w, tasks: w.tasks.map(t => t.id === taskId ? {...t,...patch} : t) } : w) };

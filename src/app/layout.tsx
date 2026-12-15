@@ -18,7 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="nav">
           <div className="nav-in">
             <Link href="/" className="brand">Retain</Link>
-            <span className="row"><SyncBadge /><Link href="/memory" className="small">Notes</Link><ThemeToggle /></span>
+            <span className="row"><SyncBadge /><Link href="/plan" className="small">Plan</Link><Link href="/memory" className="small">Notes</Link><ThemeToggle /></span>
           </div>
         </header>
         <main className="wrap">{children}</main>

@@ -9,6 +9,7 @@ import path from 'node:path';
  */
 const migration = fs.readFileSync(path.resolve(__dirname, '../supabase/migrations/0001_cloud_sync.sql'), 'utf8');
 const migration2 = fs.readFileSync(path.resolve(__dirname, '../supabase/migrations/0002_server_time.sql'), 'utf8');
+const migration5 = fs.readFileSync(path.resolve(__dirname, '../supabase/migrations/0005_planner_sync.sql'), 'utf8');
 const A = 'aaaaaaaa-0000-0000-0000-000000000001', B = 'bbbbbbbb-0000-0000-0000-000000000002';
 const UPSERT = 'on conflict (user_id, id) do update set updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, data = excluded.data';
 let db: PGlite;
@@ -95,5 +96,19 @@ describe('cloud schema', () => {
     const t = Number(r.rows[0].t);
     expect(Math.abs(t - before)).toBeLessThan(5000);
     expect(await fails(async () => { await db.exec('set role anon'); try { await db.query('select public.server_time()'); } finally { await db.exec('reset role'); } })).toBe(true);
+  });
+});
+
+describe('planner cloud schema',()=>{
+  it('creates the planner table idempotently and isolates accounts',async()=>{
+    await db.exec(migration5);await db.exec(migration5);
+    await as(A,()=>db.exec(`insert into public.planner_records (id,updated_at,data) values ('active-plan',100,'{"title":"private"}')`));
+    expect((await as(B,()=>db.query('select * from public.planner_records'))).rows).toHaveLength(0);
+    expect(await fails(()=>as(B,()=>db.exec(`insert into public.planner_records (user_id,id,updated_at,data) values ('${A}','x',1,'{}')`)))).toBe(true);
+    expect(await fails(async()=>{await db.exec('set role anon');try{await db.query('select * from public.planner_records');}finally{await db.exec('reset role');}})).toBe(true);
+    await as(A,()=>db.exec(`insert into public.planner_records (id,updated_at,data) values ('active-plan',90,'{"title":"stale"}') ${UPSERT}`));
+    expect((await as(A,()=>db.query<{data:{title:string}}>('select data from public.planner_records'))).rows[0].data.title).toBe('private');
+    // Preserve the existing five-table assertion regardless of test ordering.
+    await db.exec('drop table public.planner_records');
   });
 });

@@ -20,8 +20,9 @@ Put a key in `.env.local`: `OPENAI_API_KEY`, plus `OPENAI_MODEL` and `OPENAI_BAS
 2. In the project, open **SQL Editor -> New query**, paste the whole of `supabase/migrations/0001_cloud_sync.sql`, and run it. You should then see 5 tables in the Table Editor.
 3. Open **Project Settings -> API** (or the **API Keys** tile on the project home). Copy the project URL and the **public** key (called "publishable" or "anon"). Never use the secret / service_role key.
 4. Also run `supabase/migrations/0002_server_time.sql` the same way (it lets each device measure its clock against the cloud's).
-5. Put them in `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then restart `npm run dev`.
-6. Click the badge in the top bar, create an account (or sign in), and the badge turns to "In the cloud". Sign in on another device or browser to get the same data.
+5. Run `supabase/migrations/0005_planner_sync.sql` in the same SQL Editor before starting this version. This adds private planner records and is safe to rerun.
+6. Put them in `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then restart `npm run dev`.
+7. Click the badge in the top bar, create an account (or sign in), and the badge turns to "In the cloud". Sign in on another device or browser to get the same data.
 
 If sign-up says to confirm your email, click the link in the email, then sign in. To skip that step, turn off "Confirm email" in the Supabase Auth settings.
 
@@ -33,6 +34,16 @@ If sign-up says to confirm your email, click the link in the email, then sign in
 - **One account per browser.** A browser that has synced with one account refuses to sync with another (so data cannot leak between accounts on a shared computer).
 - **Clocks.** Conflicts are decided by who changed something last, so a device with a wrong clock could win by mistake. Each sync measures the device's clock against the cloud's and corrects every timestamp it writes (tested with a clock 10 minutes fast). Changes made before a device's first successful sync keep their original timestamps. Without migration 0002 this correction is skipped and sync still works.
 - **Limits.** If you review the same card on two devices before they sync, the later schedule wins (both reviews stay in your history). Free Supabase projects pause after about a week of inactivity (data is kept; they can be restored). The login token is kept in the browser's local storage. There is no cloud backup beyond what your Supabase plan provides.
+
+## Revision planner
+
+Open **Plan** in the navigation. Once the first cloud sync has completed, import the personalised plan JSON on one device. The plan metadata and individual tasks use the same sync engine, sign-in, account isolation and offline queue as the flashcards. The plan is not embedded in this public repository.
+
+- Existing local-only planner imports are migrated if the account has no plan; an existing cloud plan is never automatically replaced. Export the older plan if you need it.
+- Each task is a separate record, with independent timestamps for completion and task edits. Editing one task does not replace the whole timetable. Concurrent edits to the same task details use the latest edit.
+- Overdue study tasks are carried into available slots automatically when the planner is open. Remaining tasks are flagged red; moved tasks retain their original day. The scheduler checks existing appointments, preserves Mondays/rest days and Friday training, respects the mock deadline and caps extra workload. Recurring flashcard reviews are not carried forward.
+- The planner is not a server-side scheduling job: it updates when the planner is opened or stays open. Cloud sync uploads the resulting dates to the other signed-in devices.
+- To confirm setup, import on one device, check Cloud sync reports no pending changes, then sign in on a second device and verify the plan and a completed task appear. Use Export plan for an additional backup.
 
 ## How scheduling works
 - **Long term:** `ts-fsrs` (FSRS), fuzz off so it is deterministic, 90% target retention.

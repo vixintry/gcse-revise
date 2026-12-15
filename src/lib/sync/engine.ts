@@ -20,6 +20,7 @@ export async function syncOnce(db: AppDB, remote: Remote, nowMs?: number, clock:
   await learnClockOffset(db, remote, clock);
   let pulled = 0, pushed = 0;
   for (const t of SYNC_TABLES) pulled += await pullTable(db, remote, t);
+  await db.meta.put({ key: 'plannerPulled', value: true });
   for (const t of SYNC_TABLES) pushed += await pushTable(db, remote, t);
   const deleted = await pushTombstones(db, remote);
   const at = nowMs ?? clock.now();
@@ -57,7 +58,7 @@ async function ensureAccount(db: AppDB, uid: string): Promise<void> {
     throw new SyncError('different_account', 'This browser already holds data synced to a different account. Sign back in to that account, or clear this site\'s data to start fresh.');
   }
   if (current) return;
-  await db.transaction('rw', [db.decks, db.cards, db.reviews, db.misconceptions, db.memories, db.meta], async () => {
+  await db.transaction('rw', [db.decks, db.cards, db.reviews, db.misconceptions, db.memories, db.planner_records, db.meta], async () => {
     await db.cards.toCollection().modify((c: any) => { c.schedAt ??= c.fsrs?.last_review ? new Date(c.fsrs.last_review).getTime() : c.createdAt; });
     for (const t of SYNC_TABLES) await db.table(t).toCollection().modify({ dirty: 1 });
     await db.meta.put({ key: 'userId', value: uid });

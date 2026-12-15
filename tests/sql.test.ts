@@ -112,3 +112,14 @@ describe('planner cloud schema',()=>{
     await db.exec('drop table public.planner_records');
   });
 });
+
+describe('folder cloud schema',()=>{
+  it('keeps folders private and supports idempotent setup',async()=>{
+    const folderMigration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/0003_nested_folders.sql'),'utf8');
+    await db.exec(folderMigration);await db.exec(folderMigration);
+    await as(A,()=>db.exec(`insert into public.folders(id,updated_at,data) values ('f1',100,'{"name":"Physics","position":0}')`));
+    expect((await as(B,()=>db.query('select * from public.folders'))).rows).toHaveLength(0);
+    expect(await fails(()=>as(B,()=>db.exec(`insert into public.folders(user_id,id,updated_at,data) values ('${A}','f2',1,'{}')`)))).toBe(true);
+    await db.exec('drop table public.folders');
+  });
+});

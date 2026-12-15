@@ -30,7 +30,7 @@ describe('backup migration',()=>{
     const raw={decks:[],cards:[],reviews:[]};
     await expect(restoreBackup(c.db,JSON.stringify(raw))).rejects.toThrow('first sync');
     await syncOnce(c.db,c.remote);
-    await expect(restoreBackup(c.db,JSON.stringify({...raw,folders:[{id:'x'}]}))).rejects.toThrow('folders');
+    await expect(restoreBackup(c.db,JSON.stringify({...raw,unsupported_store:[{id:'x'}]}))).rejects.toThrow('unsupported_store');
     expect(await c.db.cards.count()).toBe(0);
   });
 });

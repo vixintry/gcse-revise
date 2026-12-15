@@ -18,7 +18,7 @@ export function prepareBackup(raw:string){
       if(!object(r)||typeof r.id!=='string'||!r.id||r.id.length>100||ids.has(r.id))throw new Error('Invalid or duplicate record in '+table);
       ids.add(r.id);
       const clean=fromData(table,r);
-      if(table==='decks'&&typeof clean.name!=='string')throw new Error('Invalid deck.');
+      if((table==='decks'||table==='folders')&&typeof clean.name!=='string')throw new Error('Invalid deck or folder.');
       if(table==='cards'&&(!dateOk(clean.fsrs?.due)||typeof clean.deckId!=='string'||typeof clean.front!=='string'||typeof clean.back!=='string'||!Number.isFinite(clean.due)))throw new Error('Invalid flashcard or schedule.');
       if(table==='reviews'&&(!Number.isFinite(clean.ts)||typeof clean.cardId!=='string'||(clean.prevFsrs&&!dateOk(clean.prevFsrs.due))))throw new Error('Invalid review.');
       if(!Number.isFinite(updatedOf(table,clean)))throw new Error('Invalid timestamp.');

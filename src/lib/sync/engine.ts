@@ -65,6 +65,32 @@ async function ensureAccount(db: AppDB, uid: string): Promise<void> {
   });
 }
 
+/**
+ * Explicit local-owner-authorized migration only. The caller verifies the destination
+ * identity and gets confirmation first. Never erase study records or change the old cloud.
+ */
+export async function migrateLocalAccount(db: AppDB, remote: Remote, destination: string): Promise<void> {
+  const previous = (await db.meta.get('userId'))?.value;
+  if (typeof previous !== 'string' || previous === destination) throw new Error('No different local account to migrate.');
+  if (await remote.userId() !== destination) throw new Error('The destination account changed.');
+  for (const table of SYNC_TABLES) {
+    if ((await remote.pull(table, null, 0, 1)).length) throw new Error('The destination account already contains records. Migration stopped without changing local study data.');
+  }
+  if (await remote.userId() !== destination) throw new Error('The destination account changed.');
+  await db.transaction('rw', [...SYNC_TABLES.map(t => db.table(t)), db.meta, db.tombstones], async () => {
+    if ((await db.meta.get('userId'))?.value !== previous) throw new Error('The local account changed. Migration stopped.');
+    const oldMeta = (await db.meta.toArray()).filter(r => r.key === 'userId' || r.key.startsWith('cursor:') || ['lastSyncAt', 'clockOffset', 'plannerPulled'].includes(r.key));
+    // Retain old sync metadata and pending deletions locally for recovery; do not send
+    // old-project deletion instructions to the new cloud.
+    await db.meta.put({ key: 'migrationArchive:' + previous + ':' + Date.now(), value: { meta: oldMeta, tombstones: await db.tombstones.toArray() } });
+    await db.tombstones.clear();
+    await db.meta.bulkDelete(oldMeta.map(r => r.key));
+    await db.cards.toCollection().modify(c => { c.schedAt ??= c.fsrs?.last_review ? new Date(c.fsrs.last_review).getTime() : c.createdAt; });
+    for (const table of SYNC_TABLES) await db.table(table).toCollection().modify({ dirty: 1 });
+    await db.meta.put({ key: 'userId', value: destination });
+  });
+}
+
 async function pullTable(db: AppDB, remote: Remote, table: SyncTable): Promise<number> {
   const cursor = ((await db.meta.get(`cursor:${table}`))?.value as string | undefined) ?? null;
   let offset = 0, applied = 0, newest = 0;

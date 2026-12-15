@@ -32,6 +32,12 @@ function Review() {
 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [session, setSession] = useState<Session | null>(null);
+  const [previousIds, setPreviousIds] = useState<Set<string>>(() => new Set());
+  const [scopeIds, setScopeIds] = useState<Set<string>>(() => new Set());
+  const [batchNumber, setBatchNumber] = useState(1);
+  const [continuing, setContinuing] = useState(false);
+  const [noMore, setNoMore] = useState(false);
+  const loadToken = useRef(0);
   const [cards, setCards] = useState<Map<string, CardRec>>(new Map());
   const [decks, setDecks] = useState<Map<string, Deck>>(new Map());
   const [memories, setMemories] = useState<Memory[]>([]);
@@ -51,37 +57,73 @@ function Review() {
   const sessionId = useRef(uid());
   const repo = useMemo(() => (typeof indexedDB === 'undefined' ? null : makeRepo(getDB())), []);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const db = getDB();
-        const [allCards, ds, folderRows, history] = await Promise.all([db.cards.toArray(), db.decks.toArray(), db.folders.toArray(), db.reviews.toArray()]);
-        let all = allCards;
-        if (folderId) {
-          const descendants = new Set<string>([folderId]);
-          let changed = true;
-          while (changed) {
-            changed = false;
-            for (const folder of folderRows) if (folder.parentId && descendants.has(folder.parentId) && !descendants.has(folder.id)) { descendants.add(folder.id); changed = true; }
-          }
-          const folderDeckIds = new Set(ds.filter((d) => d.folderId && descendants.has(d.folderId)).map((d) => d.id));
-          all = all.filter((c) => folderDeckIds.has(c.deckId));
-        } else if (deckId) all = all.filter((c) => c.deckId === deckId);
-        setMemories(await db.memories.toArray().catch(() => []));
-        const now=new Date();
-        sessionId.current=uid();
-        const regular=buildSession(all.map((c) => ({ id: c.id, deckId: c.deckId, createdAt: c.createdAt, position: c.position, fsrs: c.fsrs })), { now, newLimit, maxCards: folderId ? all.length : 60, mode });
-        const planned=mode==='due'?addRecallChecks(regular,allCards,all,ds,history,now,readRecallSetting(),now.getTime()|0):regular;
-        const extras=new Set(Object.keys(planned.recallChecks??{}));
-        setCards(new Map([...all,...allCards.filter(c=>extras.has(c.id))].map(c=>[c.id,c])));
-        setDecks(new Map(ds.map((d) => [d.id, d])));
-        setSession(planned);
-        setPhase('ready');
-      } catch { setPhase('error'); }
-    })();
+  const resetCardUi = useCallback(() => { variantToken.current++; setVariant(null); setVariantBusy(false); setRevealed(false); setAnswer(''); setAi(null); setQuestion(''); }, []);
+
+  // Always reload saved schedules and history before constructing a new batch.
+  // Exclude every card in earlier batches, including skipped cards, for this revision run.
+  const loadBatch = useCallback(async (excluded: ReadonlySet<string>) => {
+    const db = getDB();
+    const [allCards, ds, folderRows, history, notes] = await Promise.all([
+      db.cards.toArray(), db.decks.toArray(), db.folders.toArray(), db.reviews.toArray(),
+      db.memories.toArray().catch(() => [] as Memory[]),
+    ]);
+    let all = allCards;
+    if (folderId) {
+      const descendants = new Set<string>([folderId]);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const folder of folderRows) if (folder.parentId && descendants.has(folder.parentId) && !descendants.has(folder.id)) { descendants.add(folder.id); changed = true; }
+      }
+      const folderDeckIds = new Set(ds.filter(d => d.folderId && descendants.has(d.folderId)).map(d => d.id));
+      all = all.filter(c => folderDeckIds.has(c.deckId));
+    } else if (deckId) all = all.filter(c => c.deckId === deckId);
+    const now = new Date();
+    const regular = buildSession(all, { now, newLimit, maxCards: folderId ? all.length : 60, mode, excludeIds: excluded });
+    const planned = mode === 'due' ? addRecallChecks(regular, allCards.filter(c => !excluded.has(c.id)), all, ds, history, now, readRecallSetting(), now.getTime() | 0) : regular;
+    const extras = new Set(Object.keys(planned.recallChecks ?? {}));
+    return {
+      planned, notes,
+      scope: new Set(all.map(c => c.id)),
+      cards: new Map([...all, ...allCards.filter(c => extras.has(c.id))].map(c => [c.id, c])),
+      decks: new Map(ds.map(d => [d.id, d])),
+    };
   }, [deckId, folderId, mode, newLimit]);
 
-  const resetCardUi = () => { variantToken.current++; setVariant(null); setVariantBusy(false); setRevealed(false); setAnswer(''); setAi(null); setQuestion(''); };
+  const applyBatch = useCallback((batch: Awaited<ReturnType<typeof loadBatch>>) => {
+    sessionId.current = uid();
+    resetCardUi();
+    setPreviewId(null); setNavigatorOpen(false); setEditing(null); setSaveError(null);
+    setCards(batch.cards); setDecks(batch.decks); setScopeIds(batch.scope); setMemories(batch.notes);
+    setSession(batch.planned); setNoMore(false); setPhase('ready');
+  }, [resetCardUi]);
+
+  useEffect(() => {
+    const token = ++loadToken.current;
+    setPhase('loading'); setPreviousIds(new Set()); setBatchNumber(1); setContinuing(false); busy.current = false;
+    void loadBatch(new Set()).then(batch => {
+      if (loadToken.current === token) applyBatch(batch);
+    }).catch(() => { if (loadToken.current === token) setPhase('error'); });
+    return () => { loadToken.current++; };
+  }, [loadBatch, applyBatch]);
+
+  async function continueBatch() {
+    if (!session || !isFinished(session) || busy.current || noMore) return;
+    const excluded = new Set([...previousIds, ...session.order]);
+    const token = loadToken.current;
+    busy.current = true; setContinuing(true); setSaveError(null);
+    try {
+      const batch = await loadBatch(excluded);
+      if (token !== loadToken.current) return;
+      if (!batch.planned.total) { setNoMore(true); return; }
+      setPreviousIds(excluded); setBatchNumber(n => n + 1);
+      applyBatch(batch);
+    } catch {
+      if (token === loadToken.current) setSaveError('Could not load the next batch. Your previous ratings are saved; try again.');
+    } finally {
+      if (token === loadToken.current) { busy.current = false; setContinuing(false); }
+    }
+  }
 
   const onRate = useCallback(async (grade: Grade) => {
     if (!session || !repo || busy.current || !revealed || previewId || editing) return;
@@ -102,6 +144,7 @@ function Review() {
     if (!session || !repo || busy.current || editing) return;
     const u = undo(session);
     if (!u) return;
+    setNoMore(false);
     if (u.step.kind === 'skip') { setSession(u.session); setPreviewId(null); resetCardUi(); return; }
     busy.current = true; setSaveError(null);
     try { await repo.undoRating(u.step.eventId); setSession(u.session); resetCardUi(); }
@@ -128,7 +171,7 @@ function Review() {
 
   function selectSessionCard(id: string) {
     if (!session || busy.current || editing) return;
-    if (session.done.includes(id) || session.skipped.includes(id)) {
+    if (previousIds.has(id) || session.done.includes(id) || session.skipped.includes(id)) {
       resetCardUi();
       setPreviewId(id);
       setRevealed(true);
@@ -222,18 +265,23 @@ function Review() {
   }
 
   if (finished) {
+    const excluded = new Set([...previousIds, ...session.order]);
+    const remaining = buildSession(Array.from(cards.values()).filter(c => scopeIds.has(c.id)), { now: new Date(), newLimit, maxCards: folderId ? scopeIds.size : 60, mode, excludeIds: excluded }).total;
     const first = Object.entries(session.progress).filter(([id])=>!session.recallChecks?.[id]).map(([,p])=>p.grades[0]);
     const checks=Object.entries(session.progress).filter(([id])=>session.recallChecks?.[id]).map(([,p])=>p.grades[0]);
     const ok = first.filter((g) => g >= 3).length;
     return (
       <div className="panel stack study">
-        <h1>Session complete</h1>
+        <h1>Batch {batchNumber} complete</h1>
         <p>{session.done.length} of {session.total} cards completed; {session.skipped.length} skipped. You rated {ok} of {first.length} regular cards Good/Easy first time{first.length ? ` (${Math.round((100 * ok) / first.length)}%)` : ''}.</p>
         {checks.length>0&&<p>Adaptive recall checks: {checks.filter(g=>g>=3).length}/{checks.length} Good or Easy. Weak checks are scheduled for follow-up.</p>}
         <p className="muted small">Your progress is saved on this device. Cards you struggled with will come back sooner.</p>
+        {saveError && <div className="banner err" role="alert">{saveError}</div>}
+        {noMore ? <p role="status">No more eligible cards in this revision area right now.</p> : <p className="muted small">{remaining > 0 ? 'More cards are available in this revision area. Continue without returning to the dashboard.' : 'You can check for any remaining eligible cards without leaving revision.'}</p>}
         <div className="row">
-          <Link className="btn primary" href="/">Dashboard</Link>
-          <button className="btn" onClick={onUndo}>Undo last action</button>
+          {!noMore && <button type="button" className="btn primary" onClick={() => void continueBatch()} disabled={continuing}>{continuing ? 'Loading next batch…' : 'Continue with next set'}</button>}
+          <Link className={noMore ? 'btn primary' : 'btn'} href="/">Finish revision</Link>
+          <button className="btn" onClick={onUndo} disabled={continuing || !session.steps.length}>Undo last action</button>
         </div>
       </div>
     );
@@ -258,7 +306,7 @@ function Review() {
       <div className="row between small muted">
         <Link href="/">← End session</Link>
         <div className="row">
-          <span className="num">Card {Math.max(1, session.order.indexOf(card.id) + 1)} of {session.total} · {session.done.length} done · {session.skipped.length} skipped</span>
+          <span className="num">Batch {batchNumber} · Card {Math.max(1, session.order.indexOf(card.id) + 1)} of {session.total} · {session.done.length} done · {session.skipped.length} skipped</span>
           <div className="study-nav">
             <button className="btn sm" type="button" aria-expanded={navigatorOpen} aria-controls="study-card-list" onClick={() => setNavigatorOpen((v) => !v)}>Browse cards ▾</button>
             {navigatorOpen && <div id="study-card-list" className="study-nav-panel">
@@ -266,7 +314,7 @@ function Review() {
               <div className="study-nav-list">
                 {Array.from(cards.values()).sort((a, b) => (decks.get(a.deckId)?.name ?? '').localeCompare(decks.get(b.deckId)?.name ?? '') || a.deckId.localeCompare(b.deckId) || byPosition(a, b)).map((item, i) => {
                   const id = item.id;
-                  const status = previewId === id ? 'Preview' : session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id ? 'Current' : session.queue.includes(id) ? 'Up next' : 'Not scheduled';
+                  const status = previewId === id ? 'Preview' : previousIds.has(id) ? 'Previous batch' : session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id ? 'Current' : session.queue.includes(id) ? 'Up next' : 'Not scheduled';
                   const siblings = Array.from(cards.values()).filter(c => c.deckId === item.deckId).sort(byPosition);
                   const index = siblings.findIndex(c => c.id === id);
                   return <div key={id} className="study-nav-row"><button type="button" className={`study-nav-item ${status === 'Current' ? 'current' : status === 'Preview' ? 'preview' : ''}`} disabled={Boolean(session.recallChecks?.[id]&&status==='Up next')} onClick={() => selectSessionCard(id)}>

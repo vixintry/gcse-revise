@@ -149,7 +149,7 @@ export function undo(session: Session): { session: Session; step: Step } | null 
 // ---------------- queue building ----------------
 
 export interface QueueCard { id: string; deckId: string; createdAt: number; position?: number; fsrs: Card }
-export interface BuildOptions { now: Date; newLimit: number; maxCards: number; mode: 'due' | 'weak' }
+export interface BuildOptions { now: Date; newLimit: number; maxCards: number; mode: 'due' | 'weak'; excludeIds?: ReadonlySet<string> }
 
 const byUrgency = (now: Date) => (a: QueueCard, b: QueueCard) =>
   retrievability(a.fsrs, now) - retrievability(b.fsrs, now) ||
@@ -169,12 +169,13 @@ function interleaveByDeck(cards: QueueCard[]): QueueCard[] {
 
 export function buildSession(cards: QueueCard[], opts: BuildOptions): Session {
   const { now, newLimit, maxCards, mode } = opts;
-  const seen = cards.filter((c) => c.fsrs.state !== State.New);
+  const available = opts.excludeIds ? cards.filter(c => !opts.excludeIds!.has(c.id)) : cards;
+  const seen = available.filter((c) => c.fsrs.state !== State.New);
   const pool = mode === 'weak'
     ? seen.filter((c) => c.fsrs.lapses >= 1 || c.fsrs.difficulty >= 7)
     : seen.filter((c) => c.fsrs.due.getTime() <= now.getTime());
 
-  const newCards = mode === 'weak' ? [] : cards
+  const newCards = mode === 'weak' ? [] : available
     .filter((c) => c.fsrs.state === State.New)
     .sort(byPosition)
     .slice(0, Math.max(0, newLimit));

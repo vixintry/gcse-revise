@@ -94,6 +94,18 @@ export class SupabaseRemote implements Remote {
 
   async userId(): Promise<string> { return (await this.validSession()).user.id; }
 
+  get projectHost(): string { return new URL(this.cfg.url).hostname; }
+
+  /** Verify the session against the configured project, not the cached browser user. */
+  async verifiedUser(): Promise<{ id: string; email: string }> {
+    const res = await this.request('/auth/v1/user', { method: 'GET' }, true);
+    const u = await res.json();
+    if (typeof u?.id !== 'string' || typeof u?.email !== 'string' || u.id !== this.session()?.user.id) {
+      throw new SyncError('rejected', 'Could not verify this account. Sign out and sign into the intended project again.');
+    }
+    return { id: u.id, email: u.email };
+  }
+
   /** A valid access token for calling this app's own server (AI features), or null when signed out. */
   async accessToken(): Promise<string | null> {
     try { return (await this.validSession()).access_token; } catch { return null; }

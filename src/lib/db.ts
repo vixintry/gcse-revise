@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { PlannerRecord } from './planner-store';
 import type { Card } from './scheduler/fsrs';
 
 export interface Deck {
@@ -77,7 +78,7 @@ export interface Memory {
   dirty?: 0 | 1;
 }
 
-export type SyncTable = 'decks' | 'cards' | 'reviews' | 'misconceptions' | 'memories';
+export type SyncTable = 'decks' | 'cards' | 'reviews' | 'misconceptions' | 'memories' | 'planner_records';
 /** A local deletion waiting to be sent to the cloud. */
 export interface Tombstone { key: string; table: SyncTable; id: string; deletedAt: number }
 export interface MetaRec { key: string; value: unknown }
@@ -90,6 +91,7 @@ export class AppDB extends Dexie {
   memories!: Table<Memory, string>;
   tombstones!: Table<Tombstone, string>;
   meta!: Table<MetaRec, string>;
+  planner_records!: Table<PlannerRecord, string>;
   constructor(name = 'gcse-revise') {
     super(name);
     this.version(1).stores({
@@ -113,6 +115,7 @@ export class AppDB extends Dexie {
       tombstones: 'key, table',
       meta: 'key',
     }).upgrade((tx) => tx.table('decks').toCollection().modify((d: Deck) => { d.updatedAt ??= d.createdAt; }));
+    this.version(4).stores({ planner_records: 'id, generation, dirty' });
   }
 }
 

@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from 'vitest';
+import { SupabaseRemote, type Session } from '@/lib/sync/remote';
+
+const now=1800000000000;
+const session:Session={access_token:'test-access',refresh_token:'test-refresh',expires_at:now/1000+3600,user:{id:'test-owner'}};
+const response=(s:Session)=>new Response(JSON.stringify(s));
+function fixture(initial:Session|null,fetcher:typeof fetch){
+  const map=new Map<string,string>();
+  const key='retain.session';
+  if(initial)map.set(key,JSON.stringify(initial));
+  const storage={getItem:(k:string)=>map.get(k)??null,setItem:(k:string,v:string)=>{map.set(k,v);},removeItem:(k:string)=>{map.delete(k);}};
+  const remote=new SupabaseRemote({url:'https://example.invalid',anonKey:'fake-public-key',storage,fetch:fetcher,now:()=>now,lockAccount:true});
+  return {remote,storage,key};
+}
+describe('hosted authentication safety using synthetic sessions',()=>{
+  it('does not restore a login after local sign-out during a pending sign-in',async()=>{
+    let finish!:(r:Response)=>void;
+    const fetcher=vi.fn<typeof fetch>().mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+    const {remote}=fixture(null,fetcher);
+    const login=remote.signIn('test@example.invalid','test-password');
+    await remote.signOut();
+    finish(response(session));
+    await expect(login).rejects.toMatchObject({code:'auth_expired'});
+    expect(remote.session()).toBeNull();
+  });
+  it('preserves a newer same-owner session when a stale refresh fails',async()=>{
+    let finish!:(r:Response)=>void;
+    const fetcher=vi.fn<typeof fetch>().mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+    const {remote,storage,key}=fixture({...session,expires_at:0},fetcher);
+    const token=remote.accessToken();
+    storage.setItem(key,JSON.stringify({...session,access_token:'new-access',refresh_token:'new-refresh'}));
+    finish(new Response('{}',{status:400}));
+    expect(await token).toBe('new-access');
+    expect(remote.session()?.refresh_token).toBe('new-refresh');
+  });
+  it('disallows credential-bearing redirects and caching',async()=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(response(session));
+    const {remote}=fixture(null,fetcher);
+    await remote.signIn('test@example.invalid','test-password');
+    expect(fetcher.mock.calls[0][1]).toMatchObject({cache:'no-store',redirect:'error'});
+  });
+});

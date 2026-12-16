@@ -33,3 +33,5 @@ ICO references (reviewed 16 Dec 2026):
 - https://ico.org.uk/for-organisations/how-to-deal-with-data-protection-complaints/what-do-we-do-when-we-receive-a-complaint/
 - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/code-standards/
 - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/consent/how-should-we-obtain-record-and-manage-consent/
+
+Follow-up: see [operator release evidence](OPERATOR-RELEASE-EVIDENCE.md) for staged checks, provisional retention and lawful-basis decisions, provider agreement review, accessibility and monitoring drills. Migration 0011 is not applied live. Read-only SQL checks in supabase/checks/ verify metadata and synthetic account erasure; they do not perform deletion. Session/CSP commit c3bc207 passed CI 49919960868 (367 tests, 40 suites, audit zero, types, build and Chromium). Account export batch 7b40674 and later verification changes require their own CI. Do not merge or open registrations.

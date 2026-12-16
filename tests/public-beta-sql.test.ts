@@ -140,6 +140,10 @@ describe('study record write isolation and erasure in a disposable database',()=
       expect((await db.query(`select user_id from public.${table} where user_id='${C}'`)).rows).toHaveLength(0);
     }
     expect((await db.query(`select id from public.cards where user_id='${A}' and id='privacy-fixture'`)).rows).toHaveLength(1);
+    const check=readFileSync(resolve(__dirname,'../supabase/checks/verify_account_erasure.sql'),'utf8');
+    const proof=await db.query<{category:string;remaining:number|string}>(check);
+    expect(proof.rows).toHaveLength(11);
+    expect(proof.rows.every(row=>Number(row.remaining)===0)).toBe(true);
   });
 });
 

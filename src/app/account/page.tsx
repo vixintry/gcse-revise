@@ -78,6 +78,7 @@ export default function AccountPage() {
             <button className="btn primary" disabled={busy || snap.state === 'syncing'} onClick={() => run(() => mgr.syncNow())}>{snap.state === 'syncing' ? 'Syncing…' : 'Sync now'}</button>
             <button className="btn" disabled={busy} onClick={() => { if (snap.pending === 0 || confirm(`${snap.pending} changes are not in the cloud yet. They stay on this device, but will not reach your other devices until you sign in again. Sign out anyway?`)) run(() => mgr.signOut()); }}>Sign out</button>
           </div>
+          {PUBLIC_MODE&&<Link className="btn" href="/privacy/settings">Privacy settings</Link>}
           <p className="small muted">Signing out keeps your data on this device. {PUBLIC_MODE&&<>On a shared computer use a separate browser profile; <Link href="/support">account help and deletion requests</Link>.</>}</p>
           {PUBLIC_MODE&&<details className="stack"><summary>Remove study data from this browser</summary><p>To remove the local copy without deleting your cloud account: sync first, verify that there are no pending changes, download a private study backup if wanted, then sign out. Close other Retain tabs and use your browser’s site-data settings to clear Retain’s data. This removes the offline copy on this browser only. Do not clear data with unsynced work unless you intend to lose those changes.</p></details>}
           <p className="small muted">Connected project: <code>{mgr.projectHost}</code></p>

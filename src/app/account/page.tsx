@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { PUBLIC_MODE } from '@/lib/public-mode';
+import { RECOVERY_ENABLED } from '@/lib/account-recovery';
 import { useSync } from '@/components/SyncProvider';
 
 const when = (ts?: number) => (ts ? new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
@@ -57,6 +58,7 @@ export default function AccountPage() {
                 onClick={() => run(async () => { const confirm = await mgr.signUp(email, password); if (confirm) setNotice('Account created. Check your email and click the confirmation link, then come back and press Sign in.'); })}>Create account</button>}
             </div>
           </form>
+          {PUBLIC_MODE&&<Link href={RECOVERY_ENABLED?'/account/recovery':'/privacy'}>Forgot password?</Link>}
         </section>
       )}
 

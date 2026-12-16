@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { AIError } from './client';
 import { loadAuthConfig, makeAuthenticator, type AuthConfig, type AuthDeps } from './auth';
+import { hostedMode, hostedAdmission } from './public-quota';
 import { makeLimiter } from '../rateLimit';
 
 const MAX_BODY = 120_000;
@@ -34,6 +35,13 @@ export function createGuard(cfg: AuthConfig, deps?: AuthDeps & { clock?: () => n
     if (!userMinute(auth.userId)) return fail('rate_limited', 'Too many AI requests in a minute. Wait a moment.');
     if (!userDay(auth.userId)) return fail('rate_limited', 'You have reached today\'s AI limit. It resets over the next 24 hours.');
 
+    if (hostedMode()) {
+      if (cfg.mode !== 'required') return fail('not_configured', 'Hosted integrations require authentication.', 503);
+      const admission = await hostedAdmission(auth.userId);
+      if (admission === 'disabled') return fail('not_configured', 'Online AI and lesson integrations are disabled during beta.', 503);
+      if (admission === 'limited') return fail('rate_limited', 'The beta integration quota has been reached. Try again later.', 429);
+      if (admission !== 'allowed') return fail('not_configured', 'Online integrations are temporarily unavailable.', 503);
+    }
     const text = await req.text();
     if (text.length > MAX_BODY) return fail('invalid_input', 'Request is too large.', 413);
     try { return JSON.parse(text); } catch { return fail('invalid_input', 'Request body must be JSON.'); }

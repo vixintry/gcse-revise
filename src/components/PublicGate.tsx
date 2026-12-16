@@ -4,6 +4,8 @@ import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDB } from '@/lib/db';
 import { PUBLIC_MODE } from '@/lib/public-mode';
+import { TERMS_ENABLED } from '@/lib/terms';
+import { TermsGate } from './TermsGate';
 import { useSync } from './SyncProvider';
 
 function Welcome() {
@@ -42,7 +44,9 @@ function HostedGate({children}:{children:React.ReactNode}) {
   if(local.owner!==mgr.accountId||!local.last){
     return <section className="panel stack"><h1>Preparing your library</h1><p>Complete the first cloud sync before opening your study data.</p>{snap.message&&<p role="alert">{snap.message}</p>}<div className="row"><button className="btn" disabled={snap.state==='syncing'} onClick={()=>void mgr.syncNow()}>Retry sync</button><button className="btn" onClick={()=>void mgr.signOut()}>Sign out</button></div></section>;
   }
-  return children;
+  // Do not hold data access, privacy settings, export or account help hostage to terms acceptance.
+  const exempt=['/account','/support','/backup','/privacy/settings','/terms'];
+  return TERMS_ENABLED&&!exempt.includes(path)?<TermsGate>{children}</TermsGate>:children;
 }
 
 export function PublicGate({children}:{children:React.ReactNode}) {

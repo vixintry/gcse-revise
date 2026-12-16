@@ -146,6 +146,15 @@ export class SyncManager {
     await this.syncNow();
   }
 
+  async termsStatus(){
+    if(!this.remote||!this.accountId)throw new Error('Sign in first.');
+    return this.remote.termsStatus();
+  }
+  async acceptTerms(version:string){
+    if(!this.remote||!this.accountId)throw new Error('Sign in first.');
+    await this.remote.acceptTerms(version);
+  }
+
   async supportReceipts():Promise<SupportReceipt[]>{
     if(!this.remote||!this.accountId||this.snap.state==='different_account')throw new Error('Sign in first.');
     const owner=this.accountId;

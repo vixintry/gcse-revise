@@ -86,7 +86,7 @@ export default function Planner() {
   return <div className="stack">
     <div className="row between"><div><h1>Revision planner</h1><p className="muted">Weekly timetable, specific deliverables and exam preparation.</p></div><Link className="btn" href="/">Flashcards dashboard</Link></div>
     <section className="panel stack">
-      <div className="row between"><div><h2>Manage plan</h2><p className="small muted">Your plan, task edits, completion and rescheduled dates use the same account sync as your flashcards. Offline edits queue for upload.</p></div>
+      <div className="row between"><div><h2>Manage plan</h2>{!plan&&<Link className="btn primary" href="/plan/create">Create a plan</Link>}<p className="small muted">Your plan, task edits, completion and rescheduled dates use the same account sync as your flashcards. Offline edits queue for upload.</p></div>
         {plan&&<button className="btn" onClick={download}>Export plan</button>}</div>
       <label htmlFor="plan-import">Import a revision plan (.json)</label>
       <input id="plan-import" type="file" accept=".json,application/json" disabled={!ready||busy||snap.state==='different_account'} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void load(f);}}/>
@@ -107,7 +107,7 @@ export default function Planner() {
       </section>
       {late.length>0&&<section className="panel stack" style={{borderColor:'var(--again)'}}>
         <div className="row between"><h2 style={{color:'var(--again)'}}>{late.length} overdue task{late.length===1?'':'s'}</h2><button className="btn sm" onClick={async()=>{try{const n=await rescheduleLate(getDB(),today,nowMinutes);setNotice(n?`Moved ${n} task(s).`:'No safe free slots; remaining tasks stay overdue.');request();}catch(e){setError(String(e));}}}>Find catch-up slots</button></div>
-        <p className="small muted">Across all weeks. Older routine flashcard and review sessions remain in their original week. No extra work is placed on Mondays or protected rest days.</p>
+        <p className="small muted">Across all weeks. Older routine flashcard and review sessions remain in their original week. Catch-up slots respect the plan’s selected study windows and protected rest days.</p>
         {late.slice(0,30).map(({t,w})=><div key={t.id} className="row between"><span>{t.subject}: {t.topic} <span className="small muted">({dayLabel(t.day)})</span></span><div className="row"><button className="btn sm" onClick={()=>{setWeekId(w.id);setOnlyOpen(false);setEditing({...t});}}>Open</button><button className="btn sm" onClick={()=>void patch(t,{done:true})}>Done</button></div></div>)}
         {late.length>30&&<p className="small muted">Showing the first 30; select earlier weeks to see the rest.</p>}
       </section>}

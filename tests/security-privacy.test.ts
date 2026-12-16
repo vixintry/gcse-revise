@@ -75,3 +75,19 @@ describe('remembered written-answer choices',()=>{
     expect(savedTypedAnswer('synthetic response',writtenAnswersEnabled(true,storage))).toBeUndefined();
   });
 });
+
+import {parseTermsVersion,hasAcceptedVersion} from '@/lib/terms';
+describe('service terms evidence',()=>{
+  const published={version:'test-v1',body:'Synthetic approved text',published_at:'2026-12-16T00:00:00Z'};
+  it('requires exactly one well-formed published version',()=>{
+    expect(parseTermsVersion([])).toBeNull();
+    expect(parseTermsVersion([published,published])).toBeNull();
+    expect(parseTermsVersion([{...published,body:' '}])).toBeNull();
+    expect(parseTermsVersion([published])).toEqual(published);
+  });
+  it('does not treat an older version or invalid timestamp as acceptance',()=>{
+    expect(hasAcceptedVersion([{version:'test-v1',accepted_at:'2026-12-16T00:00:00Z'}],'test-v2')).toBe(false);
+    expect(hasAcceptedVersion([{version:'test-v2',accepted_at:'invalid'}],'test-v2')).toBe(false);
+    expect(hasAcceptedVersion([{version:'test-v2',accepted_at:'2026-12-16T00:00:00Z'}],'test-v2')).toBe(true);
+  });
+});

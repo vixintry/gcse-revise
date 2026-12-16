@@ -13,6 +13,7 @@ beforeAll(async()=>{
     grant usage on schema public,auth to authenticated,anon,service_role;
     grant execute on function auth.uid() to authenticated;
     insert into auth.users values ('${A}'),('${B}');`);
+  for(const name of ['0001_cloud_sync.sql','0002_server_time.sql','0003_nested_folders.sql','0005_planner_sync.sql']) await db.exec(sql(name));
   await db.exec(sql('0006_public_beta.sql'));
   await db.exec(sql('0007_beta_support.sql'));
 },60000);
@@ -22,6 +23,14 @@ async function as<T>(role:string,fn:()=>Promise<T>,uid=A){
   try{return await fn();}finally{await db.exec('reset role');}
 }
 describe('beta database security',()=>{
+  for(const table of ['cards','decks','folders','reviews','memories','misconceptions','planner_records']){
+    it('keeps synthetic '+table+' records private to their owner',async()=>{
+      await as('authenticated',()=>db.exec(`insert into public.${table}(id,updated_at,data) values('privacy-fixture',100,'{}')`),A);
+      expect((await as('authenticated',()=>db.query(`select id from public.${table} where id='privacy-fixture'`),A)).rows).toHaveLength(1);
+      expect((await as('authenticated',()=>db.query(`select id from public.${table} where id='privacy-fixture'`),B)).rows).toHaveLength(0);
+      await expect(as('anon',()=>db.query(`select id from public.${table}`))).rejects.toThrow();
+    });
+  }
   it('prevents clients modifying quota tables or calling privileged RPC',async()=>{
     await expect(as('authenticated',()=>db.query('select * from public.retain_request_quota'))).rejects.toThrow();
     await expect(as('authenticated',()=>db.query(`select public.retain_consume_quota('${A}',2,10,20)`))).rejects.toThrow();

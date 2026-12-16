@@ -68,3 +68,6 @@ Useful follow-up verification:
 - The app does not promise objective exam readiness scores. Ratings are self-reported, and AI feedback can be wrong. Avoid treating heuristics as validated predictions.
 
 Keep this handoff current as features change. Record what was implemented, the decision behind it, and what was actually tested. For new chats, the user may need to connect GitHub or paste the guide if repository access is unavailable.
+
+## Hosted beta branch (2026-12-16)
+The separate `feature/public-beta` branch adds the hosted-mode gate and landing page, first-run guidance, empty owner-curated catalogue, deterministic plan builder with configurable study windows, private support/deletion requests, and server-only durable request quotas. See `docs/PUBLIC-BETA.md` for exact deployment instructions and open launch gates. No flashcard content was generated or published. No Supabase migration was applied to a live project and no site was deployed by the assistant. Tests were added, not executed. Do not merge into the personal branch or open registration before verification.

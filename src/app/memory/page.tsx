@@ -1,5 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { PUBLIC_MODE } from '@/lib/public-mode';
+import { patternTrackingEnabled, setPatternTracking } from '@/lib/study-privacy';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDB } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
@@ -12,6 +14,8 @@ export default function MemoryPage() {
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [note, setNote] = useState({ topic: '', text: '' });
   const [error, setError] = useState<string | null>(null);
+  const [trackPatterns,setTrackPatterns]=useState(!PUBLIC_MODE);
+  useEffect(()=>setTrackPatterns(patternTrackingEnabled()),[]);
   const repo = () => makeRepo(getDB());
   const run = async (fn: () => Promise<unknown>) => { setError(null); try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong'); } };
 
@@ -22,9 +26,10 @@ export default function MemoryPage() {
     <div className="stack">
       <div>
         <h1>Learning notes</h1>
-        <p className="muted">Short notes about how your revision is going. The tutor can see up to 3 relevant ones when you ask it for help. These notes are stored on this device and sync to your account when cloud sync is enabled. Edit anything that is wrong, or delete it.</p>
+        <p className="muted">Short notes about how your revision is going. {PUBLIC_MODE?'External AI is disabled in this beta.':'The tutor can see up to 3 relevant ones when you ask it for help.'} These notes are stored on this device and sync to your account when cloud sync is enabled. Edit anything that is wrong, or delete it.</p>
       </div>
       {error && <div className="banner err" role="alert">{error}</div>}
+      {PUBLIC_MODE&&<section className="panel stack"><h2>Optional automatic learning notes</h2><p>Retain can use past ratings to spot repeated difficulties and suggest notes. This is optional, off initially, and only a study aid. Turning it off stops new automatic analysis on this browser; existing notes and ratings remain. Other browsers have their own setting.</p><label><input type="checkbox" checked={trackPatterns} onChange={e=>{const enabled=e.target.checked;void run(async()=>{setPatternTracking(enabled);setTrackPatterns(enabled);if(enabled)await repo().runDetection();});}}/> Analyse my ratings for recurring difficulties</label></section>}
 
       <section className="panel">
         <h2>Notes</h2>

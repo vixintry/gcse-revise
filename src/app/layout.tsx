@@ -17,13 +17,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
         <SyncProvider>
+        <a className="skip-link" href="#main-content">Skip to main content</a>
         <header className="nav">
-          <div className="nav-in">
+          <nav className="nav-in" aria-label="Main navigation">
             <Link href="/" className="brand">Retain</Link>
             <span className="row"><SyncBadge />{PUBLIC_MODE&&<Link href="/catalog" className="small">Library</Link>}<Link href="/plan" className="small">Plan</Link><Link href="/memory" className="small">Notes</Link><ThemeToggle /></span>
-          </div>
+          </nav>
         </header>
-        <main className="wrap"><PublicGate>{children}</PublicGate></main>
+        <main id="main-content" tabIndex={-1} className="wrap"><PublicGate>{children}</PublicGate></main>
         {PUBLIC_MODE&&<footer className="wrap small muted"><Link href="/privacy">Privacy and data</Link> · <Link href="/terms">Service terms</Link> · <Link href="/support">Feedback and account help</Link></footer>}
         </SyncProvider>
       </body>

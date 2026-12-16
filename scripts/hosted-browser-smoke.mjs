@@ -5,7 +5,7 @@ const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.RETAIN_PLAYWRIGHT_MODULE||'playwright');
 const base='http://127.0.0.1:3000';
 const browser=await chromium.launch({headless:true});
-const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
+const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,content-type,prefer','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
 const errors=[];
 try{
   const context=await browser.newContext({viewport:{width:375,height:812}});

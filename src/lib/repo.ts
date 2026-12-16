@@ -1,4 +1,5 @@
 import { AppDB, type CardRec, type Deck, type Folder, type Diagnosis, type Memory, type MisconceptionStatus, type ReviewRec, type SyncTable } from './db';
+import { patternTrackingEnabled } from './study-privacy';
 import { RULES, deriveMemories, reconcile } from './learning/misconceptions';
 import { newFsrsCard, scheduleCard, type Grade } from './scheduler/fsrs';
 import { byPosition, itemKey, moveItem, type LibraryItem, visibleParents } from './order';
@@ -220,6 +221,7 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
 
     /** Re-run misconception detection on real review history and keep derived memories in step. Idempotent. */
     async runDetection(now = new Date(clock.now())): Promise<{ changed: number }> {
+      if (!patternTrackingEnabled()) return { changed: 0 };
       return db.transaction('rw', [db.decks, db.cards, db.reviews, db.misconceptions, db.memories, db.tombstones], async () => {
         const [decks, cards, existing, memories] = await Promise.all([db.decks.toArray(), db.cards.toArray(), db.misconceptions.toArray(), db.memories.toArray()]);
         const reviews = await db.reviews.where('ts').above(now.getTime() - RULES.windowDays * 86_400_000).toArray();

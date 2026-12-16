@@ -1,13 +1,13 @@
 # Retain project handoff
 
-Last updated: 2026-12-16. This is a durable project guide, not a dump of user data. Inspect the current code before making changes; branch state and behaviour can change.
+Last updated: 2026-12-16 (end of day). **For current hosted state, read [HANDOFF-2026-12-16.md](HANDOFF-2026-12-16.md) first.** This is a durable project guide, not a dump of user data. Inspect the current code before making changes; branch state and behaviour can change.
 
 ## Quick start for a new assistant
 
-Repository: `vixintry/gcse-revise`. Active branch at this handoff: `feature/revision-planner`. Read root `AGENTS.md`, `docs/FLASHCARD-GUIDE.md` and this file. If the task is code-related, inspect the exact relevant files from the current branch. Do not assume a new conversation has read GitHub automatically.
+Repository: `vixintry/gcse-revise`. Active hosted branch: `feature/security-privacy-review` (draft PR #4); personal branch: `feature/revision-planner`; deployed beta reportedly `feature/public-beta`. Read root `AGENTS.md`, `docs/FLASHCARD-GUIDE.md` and this file. If the task is code-related, inspect the exact relevant files from the current branch. Do not assume a new conversation has read GitHub automatically.
 
 Suggested prompt to reuse:
-> Open my GitHub repo vixintry/gcse-revise, branch feature/revision-planner. Read AGENTS.md, docs/FLASHCARD-GUIDE.md and docs/PROJECT-HANDOFF.md first. Follow our established Retain workflow for this task.
+> Open my GitHub repo vixintry/gcse-revise, branch feature/security-privacy-review. Read AGENTS.md and docs/HANDOFF-2026-12-16.md first, then the linked guides. Continue from draft PR #4 and preserve the deployed private beta and personal app. Follow the verified evidence and release gates.
 
 ## Architecture and conventions
 
@@ -56,7 +56,7 @@ Latest feature commits before this documentation:
 - `36f7ff75`, `79a06a2e` — adaptive recall, analytics, optional AI variation/mistake analysis and risk calibration.
 - `30258c7d` — continue revision batches.
 
-The prior assistant added regression tests but did not execute the recent feature tests locally. GitHub connector commits succeeded; that is not evidence of a successful build or running browser UI. Run `npm test`, `npm run typecheck`, `npm run build`, and manual smoke tests before marking verified. Do not rely on an old README test count.
+Historical personal branch note: the prior assistant added regression tests but did not execute the recent feature tests locally. This is superseded for hosted work by the verified CI evidence in the end-of-day handoff. GitHub connector commits succeeded; that is not evidence of a successful build or running browser UI. Run `npm test`, `npm run typecheck`, `npm run build`, and manual smoke tests before marking verified. Do not rely on an old README test count.
 
 Useful follow-up verification:
 - Topic import creates expected folders/decks and cards, preserves existing data, and skips duplicates.
@@ -70,4 +70,4 @@ Useful follow-up verification:
 Keep this handoff current as features change. Record what was implemented, the decision behind it, and what was actually tested. For new chats, the user may need to connect GitHub or paste the guide if repository access is unavailable.
 
 ## Hosted beta branch (2026-12-16)
-The separate `feature/public-beta` branch adds the hosted-mode gate and landing page, first-run guidance, empty owner-curated catalogue, deterministic plan builder with configurable study windows, private support/deletion requests, and server-only durable request quotas. See `docs/PUBLIC-BETA.md` for exact deployment instructions and open launch gates. No flashcard content was generated or published. No Supabase migration was applied to a live project and no site was deployed by the assistant. Tests were added, not executed. Do not merge into the personal branch or open registration before verification.
+The separate `feature/public-beta` branch adds the hosted-mode gate and landing page, first-run guidance, empty owner-curated catalogue, deterministic plan builder with configurable study windows, private support/deletion requests, and server-only durable request quotas. See `docs/PUBLIC-BETA.md` for exact deployment instructions and open launch gates. No flashcard content was generated or published. The operator subsequently reported applying migrations 0001/0002/0003/0005/0006/0007 to a separate beta project and deploying the protected beta on Vercel; basic two-account smoke tests passed. GitHub CI on the beta baseline passed 302 tests. Review branch CI later passed 350 tests and a local Chromium smoke test. See the end-of-day handoff for exact evidence and remaining live checks; migrations 0008/0009 are not applied live. Do not merge into the personal branch or open registration before verification.

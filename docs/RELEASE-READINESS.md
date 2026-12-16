@@ -1,0 +1,45 @@
+# Public launch evidence and approval — NOT READY
+Date: 16 December 2026. Private beta remains protected. This document records the remaining release gates; it is not legal advice, certification or authorisation to publish.
+
+## Draft terms for legal review — do not publish or accept
+Retain is a study tool for organising flashcards, revising and planning. It supports learning but does not guarantee examination results. Use only accounts and study material you are entitled to use. Keep account credentials and recovery codes private. Do not upload other people's private data, unlawful material or content you lack permission to use. Respect the security and availability of the service and other users. You retain your rights in your original material; the service needs only the permissions necessary to store, display and synchronise material for you. You can export your study records and request account deletion. The service may change or become unavailable; communicate significant changes clearly and provide reasonable opportunities to export data where appropriate. Nothing in these terms removes rights that cannot legally be excluded. Privacy information is separate from service terms; accepting these terms does not enable optional profiling, external AI or other optional processing. Contact the approved operator for support, complaints and privacy rights.
+Before approval, complete the operator identity and address/contact, actual service scope, permitted age/contract arrangements, availability and termination, intellectual-property licences, any charges and consumer remedies, changes and complaints procedures, and applicable jurisdiction/rights. A qualified reviewer must ensure the terms are fair and appropriate for children. Do not invent a company, controller, age eligibility or governing-law limitation. This draft is deliberately not inserted into the database.
+
+## Versioned acceptance infrastructure
+Migration 0009_terms_acceptance.sql introduces public-readable operator-published terms versions and private account-scoped acceptance records with server timestamps. No version is seeded. Publish only reviewed text through authorised administration; never edit a published version in place. Activate exactly one current version. The optional NEXT_PUBLIC_RETAIN_TERMS flag must remain 0 until approved terms, migration and test evidence exist. The normal study UI asks for acceptance once per account/version after initial sync, leaves account/export/privacy/support routes available, and requires an online check on entry. It is not an API authorisation boundary or a substitute for age/contract validity. No consent for optional processing is recorded or inferred. Preferences remain browser-local; resolve cross-device withdrawal and any consent evidence requirements before launch. Test same account in two profiles, failed receipt write, version change, offline behaviour and accessible keyboard/screen-reader interaction.
+
+## Mandatory release evidence
+Each gate needs a dated owner, evidence reference, result, remaining risk and approval. None of these may be marked passed merely because automated unit tests pass.
+
+| Gate | Required evidence | Current state |
+| --- | --- | --- |
+| Controller and operating responsibility | Verified identity, contact, account/provider eligibility, staff coverage and authority | Missing |
+| Lawful bases and children's DPIA | Purpose-by-purpose decision, best interests, age/parental authorisation where applicable, necessity/proportionality, consultation and residual risk | Draft only |
+| Terms and notice | Approved versioned service terms and separate age-appropriate privacy notice including recipients, transfers, retention, lawful bases and rights | Draft only |
+| PECR | Actual inventory of browser and hosting storage/access, purpose-specific exception or consent, no unapproved analytics | Needs browser/provider evidence |
+| Processors/transfers | Actual signed or accepted contracts, regions, support access, subprocessors, transfer assessment and safeguards | Missing |
+| Rights/complaints/deletion | Approved contact, actual response workflow, verified export and erasure of synthetic account, documented backup/log handling and retention | Partial |
+| Live database | Actual applied migrations, grants, RLS, two synthetic accounts, anonymous denial, operator permissions verified by authorised tester | Not independently verified |
+| Authentication/recovery | SMTP, approved redirects, code delivery/expiry, password rules, session revocation and failure checks on protected staging | Not verified |
+| Browser security | Tested deployed headers and full CSP compatibility; local-storage/session risks addressed; sign-out, multi-tab, backup and offline checks | Partial |
+| Accessibility | Keyboard, focus, contrast, zoom, mobile, screen reader and accessible maths testing with recorded results | Not verified |
+| Operational security | MFA for administrators, least privilege, backup restore drill, incident contact, monitoring, vulnerability handling | Not verified |
+| Regulatory scope | ICO fee/DPO check; Online Safety Act scope; consumer, accessibility, copyright, provider terms and any non-UK obligations reviewed against actual offering | Not completed |
+| Catalogue | Owner-reviewed original/licensed material only, accurate content and attribution | Empty by design |
+| Deployment | Exact reviewed commit, CI results, protected preview, confirmed production configuration, rollback and explicit responsible operator approval | Private beta only |
+
+## Storage and privacy checks
+Inventory IndexedDB study records and sync metadata, session storage in localStorage, theme and optional learning preference keys, user-exported files, Vercel protection/session storage, provider authentication and technical logging. Confirm actual storage/access purposes and whether an exception applies under PECR; do not assume all local storage is exempt or add a blanket consent banner. Keep all optional profiling off by default unless the reviewed child-best-interests assessment supports otherwise. Publish changes in privacy information before new processing. External integrations remain off. No live learner data or secrets belong in GitHub or CI.
+
+## Sources checked 16 December 2026
+- ICO Children's Code standards: https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/code-standards/
+- ICO DPIA: https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/2-data-protection-impact-assessments/
+- ICO right to be informed: https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-be-informed/
+- ICO lawful basis: https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/a-guide-to-lawful-basis/
+- ICO PECR (final 2026 guidance): https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guidance-on-the-use-of-storage-and-access-technologies/
+- ICO transfers: https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/international-transfers/a-brief-guide-to-international-transfers/
+- ICO complaints: https://ico.org.uk/for-organisations/how-to-deal-with-data-protection-complaints/
+- Ofcom scope: https://www.ofcom.org.uk/online-safety/illegal-and-harmful-content/online-safety-rules-what-you-need-to-know
+- Consumer Rights Act 2015: https://www.legislation.gov.uk/ukpga/2015/15/body
+
+See SECURITY-PRIVACY-REVIEW.md and OPERATOR-PRIVACY-RUNBOOK.md for the implementation and operational details. Public release decision: NOT APPROVED. Do not remove deployment protection, open registrations, enable external integrations, or deploy draft terms.

@@ -10,12 +10,12 @@ if(!anon||!admin)throw Error('Supply only local CLI keys via environment variabl
 async function call(path,{method='GET',token,key=anon,body,expectStatus}={}){
   const res=await fetch(base+path,{method,redirect:'error',headers:{apikey:key,Authorization:'Bearer '+(token||key),'Content-Type':'application/json',Prefer:'return=representation'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
   if(expectStatus!==undefined)assert.equal(res.status,expectStatus,path);
-  else assert.ok(res.ok,path+' HTTP '+res.status);
+  else if(!res.ok){const failure=await res.json().catch(()=>null);const code=String(failure?.error_code??failure?.code??'');throw Error(path+' HTTP '+res.status+(/^[a-z0-9_]{1,50}$/i.test(code)?' '+code:''));}
   return res.status===204?null:await res.json().catch(()=>null);
 }
 const created=[];
 async function account(){
-  const email='fixture-'+randomUUID()+'@example.invalid',password='Test-'+randomUUID()+'-9!';
+  const email='fixture-'+randomUUID()+'@example.com',password='Test-'+randomUUID()+'-9!';
   const user=await call('/auth/v1/admin/users',{method:'POST',key:admin,body:{email,password,email_confirm:true}});
   assert.ok(user.id);created.push(user.id);
   const session=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});

@@ -11,6 +11,8 @@ import { byPosition } from '@/lib/order';
 import { relevantMemories } from '@/lib/learning/misconceptions';
 import type { Memory } from '@/lib/db';
 import { postAI } from '@/lib/aiClient';
+import { PUBLIC_MODE } from '@/lib/public-mode';
+import { savedTypedAnswer } from '@/lib/study-privacy';
 import { addRecallChecks, readRecallSetting } from '@/lib/scheduler/adaptive-recall';
 
 type AIState = { kind: string; text?: string; verdict?: string; error?: string; loading?: boolean } | null;
@@ -47,6 +49,7 @@ function Review() {
   const [editing, setEditing] = useState<{ id: string; front: string; back: string; topic: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [answer, setAnswer] = useState('');
+  const [keepAnswers,setKeepAnswers]=useState(!PUBLIC_MODE);
   const [variant,setVariant] = useState<{id:string;front:string}|null>(null);
   const [variantBusy,setVariantBusy] = useState(false);
   const variantToken=useRef(0);
@@ -133,7 +136,7 @@ function Review() {
     const eventId = uid();
     const r = rate(session, grade, eventId);
     try {
-      await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit, typedAnswer: answer, recallCheck: session.recallChecks?.[id], presentedQuestion: variant?.id===id?variant.front:undefined });
+      await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit, typedAnswer: savedTypedAnswer(answer,keepAnswers), recallCheck: session.recallChecks?.[id], presentedQuestion: variant?.id===id?variant.front:undefined });
       setSession(r.session); resetCardUi();
     } catch {
       setSaveError('This rating could not be saved on this device, so it was not counted. Press the rating again to retry.');
@@ -341,7 +344,8 @@ function Review() {
 
       {!revealed && !previewId && (
         <>
-          <textarea aria-label="Your answer (optional)" placeholder="Type your answer (optional; saved with your rating)" maxLength={12000} rows={2} value={answer} disabled={variantBusy} onChange={(e) => setAnswer(e.target.value)} />
+          <textarea aria-label="Your answer (optional)" placeholder={keepAnswers?"Type your answer (optional; saved with your rating)":"Type your answer (optional; not saved)"} maxLength={12000} rows={2} value={answer} disabled={variantBusy} onChange={(e) => setAnswer(e.target.value)} />
+          {PUBLIC_MODE&&<label className="small"><input type="checkbox" checked={keepAnswers} onChange={e=>setKeepAnswers(e.target.checked)}/> Save my typed answers with ratings for this revision run (syncs to my account). Leave off to keep only ratings. Do not enter personal details.</label>}
           <div className="row">
             <button className="btn primary" disabled={variantBusy} onClick={() => setRevealed(true)}>Show answer <kbd>Space</kbd></button>
             <button className="btn" onClick={skipCurrentCard}>Skip card</button>

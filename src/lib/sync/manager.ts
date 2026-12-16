@@ -1,4 +1,5 @@
 import type { AppDB } from '../db';
+import {eraseLocalWrittenAnswers} from '../local-answer-erasure';
 import type { PrivacyPurpose,PrivacyChoice } from '../account-privacy';
 import { systemClock, type Clock } from '../clock';
 import { lastSyncAt, pendingCount, syncOnce, migrateLocalAccount, type SyncReport } from './engine';
@@ -151,9 +152,11 @@ export class SyncManager {
     if(!this.remote||!this.accountId||this.running||this.snap.state!=='idle')throw Error('Complete cloud sync first.');
     const owner=this.accountId,generation=this.accountGeneration;
     const count=await this.remote.eraseWrittenAnswers();
-    if(this.accountId!==owner||this.accountGeneration!==generation)throw Error('Account changed.');
+    const current=()=>this.accountId===owner&&this.accountGeneration===generation;
+    if(!current())throw Error('Account changed.');
+    const localCount=await eraseLocalWrittenAnswers(this.db,owner,current);
     await this.syncNow();
-    return {count,synced:this.accountId===owner&&this.accountGeneration===generation&&this.snap.state==='idle'};
+    return {count,localCount,synced:current()&&!this.running&&this.snap.state==='idle'};
   }
 
   async exportAccountData(){

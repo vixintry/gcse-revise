@@ -43,7 +43,7 @@ export default function PrivacySettings(){
     try{
       const result=await mgr.eraseWrittenAnswers();
       setEraseConfirmation('');
-      setNotice(result.count+' cloud written answers erased. Saving new written answers is off. '+(result.synced?'A sync completed on this device; other devices need to reconnect.':'This device still needs to sync. Do not assume local copies are erased.'));
+      setNotice(result.count+' cloud and '+result.localCount+' local written answers erased. Saving new written answers is off. '+(result.synced?'A sync completed on this device; other devices need to reconnect.':'This device still needs to sync. Do not assume all copies are erased.'));
       setRetry(n=>n+1);
     }catch{setError('Erasure could not be confirmed. It may have completed in the cloud. Reconnect, check your settings and contact the operator if needed.');}
     finally{finish();setBusy(false);}

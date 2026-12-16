@@ -1,0 +1,16 @@
+# Retain — instructions for future assistants and contributors
+
+Read these files before working on this repository:
+- [Flashcard authoring and review guide](docs/FLASHCARD-GUIDE.md) — the established workflow for assistant-generated GCSE cards, exact import syntax, coverage and QA.
+- [Project handoff](docs/PROJECT-HANDOFF.md) — current architecture, features, user-facing decisions, testing and outstanding issues.
+
+## Working agreement
+- When asked to generate a whole topic of flashcards, deliver the complete, copyable **Import entire topic** payload in chat unless asked for a file. Use the actual exam board, subject, tier and specification. Do not substitute the app's AI generator for direct authoring.
+- When asked to review existing cards, read the actual supplied cards first. Preserve what works, identify exact errors, and distinguish corrections from additions. Do not silently overwrite or delete revision data.
+- Keep the study workflow low-friction: nested subject/topic/deck organisation; bulk imports; editing without schedule loss; continuing revision in batches; rare, history-based recall checks.
+- For code tasks, inspect the current branch and relevant source before changing anything. At this handoff, active development is on `feature/revision-planner`. Do not assume main or an older commit contains the latest features.
+- Reuse local-first storage, existing sync and review event semantics. Protect account isolation, tombstones, undo and existing progress. Never commit private backups, live review data, personal details, credentials or `.env.local`.
+- Add focused regression tests and run `npm test`, `npm run typecheck` and `npm run build` when possible. Clearly distinguish tests added from tests actually executed.
+- Update these guides whenever a new durable preference, workflow, parser requirement, important architectural decision or known limitation is established. Keep historical decisions distinguishable from verified current behaviour.
+
+A new chat must actually read these files to use them. Repository documentation is not automatically loaded into every ChatGPT conversation.

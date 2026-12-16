@@ -2,6 +2,10 @@
 
 Local-first flashcard app with spaced repetition, AI card generation, knowledge-gap detection and optional cloud sync. Cards, schedules and review history always live in your browser first (IndexedDB), so it works offline. Cloud sync and AI are both optional.
 
+## Assistant and contributor continuity
+
+Read [AGENTS.md](AGENTS.md), the [flashcard authoring guide](docs/FLASHCARD-GUIDE.md), and the [project handoff](docs/PROJECT-HANDOFF.md) before generating whole-topic flashcards or making changes. They record the established import format, quality standards, design decisions and known limitations. For a new ChatGPT conversation, explicitly ask the assistant to read these files on the active branch; GitHub documentation does not automatically become chat memory.
+
 ## Run it
 ```bash
 npm install                  # then commit the generated package-lock.json

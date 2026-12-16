@@ -22,7 +22,7 @@ export default function MemoryPage() {
     <div className="stack">
       <div>
         <h1>Learning notes</h1>
-        <p className="muted">Short notes about how your revision is going. The tutor can see up to 3 relevant ones when you ask it for help. Everything here lives on this device only. Edit anything that is wrong, or delete it.</p>
+        <p className="muted">Short notes about how your revision is going. The tutor can see up to 3 relevant ones when you ask it for help. These notes are stored on this device and sync to your account when cloud sync is enabled. Edit anything that is wrong, or delete it.</p>
       </div>
       {error && <div className="banner err" role="alert">{error}</div>}
 

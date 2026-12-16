@@ -7,8 +7,14 @@ const datePlus = (d: string, n: number) => { const x=new Date(d+'T00:00:00Z');x.
 export const isLate = (task: PlanTask, today: string, nowMinutes = 0) =>
   task.subject !== 'Rest' && !task.done && (task.day < today || (task.day === today && minute(task.time)+task.minutes <= nowMinutes));
 export const canCarry = (t: PlanTask) => !['Rest','Retain','Weekly review'].includes(t.subject) && t.minutes>0;
-const windows = (day: string): { spans: [number,number][]; cap: number } => {
+const windows = (day: string, plan: RevisionPlan): { spans: [number,number][]; cap: number } => {
   const dow=new Date(day+'T00:00:00Z').getUTCDay();
+  if(plan.availability){
+    const a=plan.availability;
+    if(!a.days.includes(dow))return {spans:[],cap:0};
+    const start=minute(a.start);
+    return {spans:[[start,start+a.minutes]],cap:a.minutes};
+  }
   if(dow===1)return {spans:[],cap:0}; // volleyball/rest
   if(dow===5)return {spans:[[1020,1065],[1170,1230]],cap:90}; // Muay Thai
   if(dow===0||dow===6)return {spans:[[600,750],[840,990]],cap:240};
@@ -33,7 +39,7 @@ export function catchUpMoves(plan: RevisionPlan, today: string, nowMinutes = 0):
       if(today<=plan.deadline&&(t.originalDay??t.day)<=plan.deadline&&day>plan.deadline)break;
       const list=days.get(day)??[];
       if(list.some(x=>x.subject==='Rest'))continue;
-      const {spans,cap}=windows(day);
+      const {spans,cap}=windows(day,plan);
       const occupied=list.filter(x=>x.minutes>0&&x.id!==t.id);
       if(occupied.reduce((sum,x)=>sum+x.minutes,0)+t.minutes>cap)continue;
       let slot: number|undefined;

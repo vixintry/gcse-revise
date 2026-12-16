@@ -17,6 +17,7 @@ beforeAll(async()=>{
   await db.exec(sql('0006_public_beta.sql'));
   await db.exec(sql('0007_beta_support.sql'));
   await db.exec(sql('0008_support_lifecycle.sql'));
+  await db.exec(sql('0009_terms_acceptance.sql'));
 },60000);
 afterAll(async()=>{await db?.close();});
 async function as<T>(role:string,fn:()=>Promise<T>,uid=A){
@@ -65,5 +66,34 @@ describe('privacy request lifecycle',()=>{
     await expect(db.exec("update public.retain_support set status='closed' where kind='privacy_complaint'")).rejects.toThrow();
     await db.exec("update public.retain_support set status='acknowledged',acknowledged_at=now() where kind='privacy_complaint'");
     expect((await as('authenticated',()=>db.query<{status:string}>("select status from public.retain_support where kind='privacy_complaint'"),B)).rows[0].status).toBe('acknowledged');
+  });
+});
+
+describe('versioned service terms evidence',()=>{
+  it('does not seed or activate unapproved terms',async()=>{
+    expect((await as('anon',()=>db.query('select version from public.retain_terms_versions'))).rows).toHaveLength(0);
+    await expect(as('authenticated',()=>db.exec("insert into public.retain_terms_versions(version,body,active) values('unauthorised','synthetic',true)"))).rejects.toThrow();
+  });
+  it('records an active version only once per authenticated account and hides other accounts',async()=>{
+    await db.exec("insert into public.retain_terms_versions(version,body,active) values('test-v1','Synthetic test terms',true),('test-retired','Retired test terms',false)");
+    await as('authenticated',()=>db.exec("insert into public.retain_terms_acceptances(version) values('test-v1') on conflict do nothing"),A);
+    await as('authenticated',()=>db.exec("insert into public.retain_terms_acceptances(version) values('test-v1') on conflict do nothing"),A);
+    expect((await as('authenticated',()=>db.query('select version,accepted_at from public.retain_terms_acceptances'),A)).rows).toHaveLength(1);
+    expect((await as('authenticated',()=>db.query('select version from public.retain_terms_acceptances'),B)).rows).toHaveLength(0);
+    await expect(as('anon',()=>db.query('select * from public.retain_terms_acceptances'))).rejects.toThrow();
+  });
+  it('prevents learners forging acceptance ownership, timestamp, old versions or editing receipts',async()=>{
+    await expect(as('authenticated',()=>db.exec(`insert into public.retain_terms_acceptances(user_id,version) values('${A}','test-v1')`),B)).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("insert into public.retain_terms_acceptances(version,accepted_at) values('test-v1','2000-01-01')"),B)).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("insert into public.retain_terms_acceptances(version) values('test-retired')"),B)).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("update public.retain_terms_acceptances set accepted_at=now()"),A)).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("delete from public.retain_terms_acceptances"),A)).rejects.toThrow();
+  });
+  it('preserves historical terms and requires a distinct receipt for a new active version',async()=>{
+    await expect(db.exec("update public.retain_terms_versions set body='changed' where version='test-v1'")).rejects.toThrow();
+    await db.exec("update public.retain_terms_versions set active=false where version='test-v1';insert into public.retain_terms_versions(version,body,active) values('test-v2','Synthetic second version',true)");
+    expect((await as('authenticated',()=>db.query("select version from public.retain_terms_acceptances where version='test-v2'"),A)).rows).toHaveLength(0);
+    await as('authenticated',()=>db.exec("insert into public.retain_terms_acceptances(version) values('test-v2')"),A);
+    expect((await as('authenticated',()=>db.query('select version from public.retain_terms_acceptances'),A)).rows).toHaveLength(2);
   });
 });

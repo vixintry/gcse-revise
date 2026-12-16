@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useSync } from '@/components/SyncProvider';
 import { getDB } from '@/lib/db';
+import { PUBLIC_MODE } from '@/lib/public-mode';
+import { SYNC_TABLES } from '@/lib/sync/serialize';
 import { prepareBackup, restoreBackup } from '@/lib/backup-restore';
 
 function openExisting(): Promise<IDBDatabase> {
@@ -17,7 +19,7 @@ function openExisting(): Promise<IDBDatabase> {
 async function snapshot(): Promise<Record<string,unknown>> {
   const db=await openExisting();
   try {
-    const names=Array.from(db.objectStoreNames);
+    const names=Array.from(db.objectStoreNames).filter(name=>!PUBLIC_MODE||SYNC_TABLES.some(t=>t===name));
     if(!names.includes('cards')||!names.includes('decks'))throw new Error('Retain data stores not found.');
     const result: Record<string,unknown>={};
     await new Promise<void>((resolve,reject)=>{
@@ -30,7 +32,7 @@ async function snapshot(): Promise<Record<string,unknown>> {
         req.onsuccess=()=>{result[name]=req.result;};
       }
     });
-    result.localPlan=localStorage.getItem('retain.revision-plan.v1');
+    if(!PUBLIC_MODE)result.localPlan=localStorage.getItem('retain.revision-plan.v1');
     return result;
   } finally {db.close();}
 }
@@ -74,7 +76,7 @@ export default function BackupPage(){
     finally{setBusy(false);}
   }
   return <div className="stack"><div className="row between"><h1>Back up Retain</h1><Link href="/account" className="btn">Cloud sync</Link></div>
-    <section className="panel stack"><p>Download a read-only snapshot of the Retain database on this browser, including local cards, schedules, history, folders and planner records where present. This does not change or delete any records and does not export the login session or passwords.</p>
+    <section className="panel stack"><p>Download a read-only snapshot of the Retain database on this browser, including local cards, schedules, history, folders and planner records where present. This does not change or delete any records and does not export the login session or passwords. {PUBLIC_MODE&&'The hosted study backup excludes internal account and sync metadata and deletion queues.'}</p>
     <p className="small muted">Keep the backup private. It contains your personal study data. It is a local snapshot, not a full export of records that exist only in the cloud.</p>
     <button className="btn primary" disabled={busy} onClick={()=>void download()}>{busy?'Exporting…':'Download full backup'}</button>
     </section><section className="panel stack"><h2>Restore into a new account</h2><p>Use an empty browser profile or a new local app port, sign into the new cloud account and sync first. Existing data will not be overwritten. Login credentials and old cloud account identifiers are not imported.</p><label htmlFor="restore-file">Select your private Retain backup</label><input id="restore-file" type="file" accept=".json,application/json" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/><button className="btn primary" disabled={busy||!file||snap.state!=='idle'||snap.pending!==0||!snap.lastSyncAt||!snap.email} onClick={()=>void restore()}>Restore to signed-in account</button>{snap.state!=='idle'&&<p className="small muted">Sign in and complete cloud sync to enable restoration.</p>}{message&&<p role="status">{message}</p>}{error&&<p className="banner err" role="alert">{error}</p>}</section></div>;

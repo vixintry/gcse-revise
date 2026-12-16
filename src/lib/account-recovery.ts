@@ -25,12 +25,14 @@ export function createRecovery(config:{url:string;anonKey:string;fetcher?:typeof
       if(!validEmail(address)||!/^\d{6,10}$/.test(code.trim())||!validNewPassword(password))throw new Error('Check your email, recovery code and new password.');
       let token:string|undefined;
       let changed=false;
+      let revoked=false;
       try{
         const verified=await request('verify','POST',{email:address,token:code.trim(),type:'recovery'});
         if(!verified.ok)throw new Error();
         const data=await verified.json();
-        if(typeof data?.access_token!=='string'||!data.access_token||typeof data.user?.email!=='string'||emailOf(data.user.email)!==address)throw new Error();
+        if(typeof data?.access_token!=='string'||!data.access_token)throw new Error();
         token=data.access_token;
+        if(typeof data.user?.email!=='string'||emailOf(data.user.email)!==address)throw new Error();
         const result=await request('user','PUT',{password},token);
         if(!result.ok)throw new Error();
         changed=true;
@@ -40,11 +42,11 @@ export function createRecovery(config:{url:string;anonKey:string;fetcher?:typeof
         if(token){
           try{
             const result=await request('logout?scope='+(changed?'global':'local'),'POST',undefined,token);
-            if(changed)return {revoked:result.ok};
-          }catch{if(changed)return {revoked:false};}
+            revoked=result.ok;
+          }catch{/* expiry and provider revocation are independent */}
         }
       }
-      return {revoked:false};
+      return {revoked};
     }
   };
 }

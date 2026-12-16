@@ -145,7 +145,9 @@ export class AppDB extends Dexie {
       tombstones: 'key, table',
       meta: 'key',
     }).upgrade((tx) => tx.table('decks').toCollection().modify((d: Deck) => { d.updatedAt ??= d.createdAt; }));
+    // Both legacy v4 variants must be represented at the v4 boundary so Dexie cannot drop either store before v5.
     this.version(4).stores({
+      planner_records: 'id, generation, dirty',
       folders: 'id, parentId, dirty',
       decks: 'id, folderId, dirty',
       cards: 'id, deckId, due, dirty',

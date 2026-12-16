@@ -147,7 +147,7 @@ try{
   const sameClear=await responsePromise;
   assert.equal(sameClear.status(),200);
   assert.equal((await sameClear.allHeaders())['clear-site-data'],'"storage"');
-  await page.getByRole('heading',{name:'Local clearing requested'}).waitFor();
+  await page.getByText('Local clearing requested.',{exact:false}).waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('retain-clear-test')),null);
   assert.deepEqual(errors,[]);
   console.log('Hosted browser smoke: signed-out routes, headers, keyboard navigation, synthetic sign-in, private settings and sign-out passed.');

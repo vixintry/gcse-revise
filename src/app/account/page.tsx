@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useState,useEffect } from 'react';
+import {getDB} from '@/lib/db';
 import Link from 'next/link';
 import { PUBLIC_MODE } from '@/lib/public-mode';
 import { RECOVERY_ENABLED } from '@/lib/account-recovery';
@@ -18,6 +19,7 @@ export default function AccountPage() {
   const [backupConfirmed,setBackupConfirmed] = useState(false);
   const [targetHost,setTargetHost] = useState('');
   const [clearConfirmation,setClearConfirmation]=useState('');
+  useEffect(()=>{const status=new URLSearchParams(window.location.search).get('device-clear');if(status==='requested')setNotice('Local clearing requested. Check your browser’s site-data settings for any remaining Retain storage. Your cloud account was not deleted.');if(status==='manual')setNotice('Automatic local clearing was not confirmed. Close other Retain tabs and remove this site’s data in browser settings. Your cloud account was not deleted.');},[]);
 
   if (!mgr) return <p className="muted">Loading…</p>;
 
@@ -113,15 +115,18 @@ export default function AccountPage() {
       <form className="stack" method="post" action="/api/clear-device" onSubmit={e=>{
         e.preventDefault();
         if(busy||clearConfirmation!=='CLEAR')return;
-        const form=e.currentTarget;
         setBusy(true);
         // Sign out locally immediately and stop scheduled work before navigating.
         void (async()=>{
           try{
             await Promise.race([mgr.signOut(),new Promise<void>(resolve=>setTimeout(resolve,1500))]);
             mgr.stop();
-            form.submit();
-          }catch{setError('Could not sign out. Clear this site’s data in your browser settings instead.');setBusy(false);}
+            getDB().close();
+            // Fetch avoids a navigation race while the browser clears its storage.
+            const res=await fetch('/api/clear-device',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+            if(!res.ok)throw Error('Browser storage clearing could not be requested.');
+            window.location.replace('/account?device-clear=requested');
+          }catch{window.location.replace('/account?device-clear=manual');}
         })();
       }}><label htmlFor="clear-device-confirm">Type CLEAR to confirm</label><input id="clear-device-confirm" value={clearConfirmation} onChange={e=>setClearConfirmation(e.target.value)} autoComplete="off"/><button type="submit" className="btn danger" disabled={busy||clearConfirmation!=='CLEAR'}>Sign out and clear this device</button></form>
       <p className="small muted">If your browser does not support automatic clearing, use its site-data settings. Keep your browser profile private.</p></section>}

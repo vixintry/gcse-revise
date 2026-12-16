@@ -17,7 +17,7 @@ export async function hostedAdmission(userId: string, env: Record<string,string|
     const response=await request(url+'/rest/v1/rpc/retain_consume_quota', {
       method:'POST', headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
       body:JSON.stringify({p_user:userId,p_minute:limit(env.RETAIN_HOSTED_PER_MINUTE,3,1000),p_day:limit(env.RETAIN_HOSTED_PER_DAY,20,10000),p_global:limit(env.RETAIN_HOSTED_GLOBAL_DAY,100,100000)}),
-      cache:'no-store', signal:AbortSignal.timeout(8000),
+      cache:'no-store', redirect:'error', signal:AbortSignal.timeout(8000),
     });
     if(!response.ok)return 'unavailable';
     const value:unknown=await response.json();

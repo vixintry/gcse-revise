@@ -1,6 +1,8 @@
 export type PlanTask = { id: string; day: string; time: string; minutes: number; subject: string; topic: string; deliverable: string; done: boolean; originalDay?: string };
 export type PlanWeek = { id: string; label: string; start: string; end: string; tasks: PlanTask[] };
+export type PlanAvailability = { days: number[]; start: string; minutes: number };
 export type RevisionPlan = {
+  availability?: PlanAvailability;
   version: 1;
   title: string;
   deadline: string;
@@ -26,6 +28,13 @@ export function parsePlan(raw: string): RevisionPlan {
       !Array.isArray(p.subjects) || !p.subjects.every(x => fields(x, ['name','board','current','target','priority','method'])) ||
       !Array.isArray(p.phases) || !p.phases.every(x => fields(x, ['period','goal'])) ||
       !Array.isArray(p.weeks) || !p.weeks.length) throw new Error('Invalid revision plan format.');
+  if(p.availability!==undefined){
+    const a=p.availability;
+    if(!obj(a)||!Array.isArray(a.days)||a.days.length<1||a.days.length>7||new Set(a.days).size!==a.days.length||
+      !a.days.every(d=>Number.isInteger(d)&&d>=0&&d<=6)||typeof a.start!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.start)||
+      typeof a.minutes!=='number'||!Number.isInteger(a.minutes)||a.minutes<15||a.minutes>180||
+      Number(a.start.slice(0,2))*60+Number(a.start.slice(3))+a.minutes>1440)throw new Error('Invalid availability.');
+  }
   const weeks = new Set<string>(), tasks = new Set<string>();
   let lastEnd = '';
   for (const w of p.weeks) {

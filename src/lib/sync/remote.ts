@@ -1,4 +1,5 @@
 import type { SyncTable } from '../db';
+import { validNewPassword } from '../account-recovery';
 
 export type SyncErrorCode = 'not_signed_in' | 'offline' | 'auth_expired' | 'rate_limited' | 'server' | 'setup_needed' | 'different_account' | 'rejected';
 
@@ -87,7 +88,7 @@ export class SupabaseRemote implements Remote {
   async signOut(): Promise<void> {
     const s = this.session();
     this.clear(); // local sign-out always succeeds, even offline
-    if (s) await this.doFetch(`${this.cfg.url}/auth/v1/logout`, { method: 'POST', cache: 'no-store', redirect: 'error', headers: { apikey: this.cfg.anonKey, Authorization: `Bearer ${s.access_token}` } }).catch(() => {});
+    if (s) await this.doFetch(`${this.cfg.url}/auth/v1/logout${this.cfg.lockAccount?'?scope=local':''}`, { method: 'POST', cache: 'no-store', redirect: 'error', headers: { apikey: this.cfg.anonKey, Authorization: `Bearer ${s.access_token}` } }).catch(() => {});
   }
 
   private async refresh(s: Session): Promise<Session> {
@@ -179,6 +180,19 @@ export class SupabaseRemote implements Remote {
     if (res.status >= 500) throw new SyncError('server', 'The cloud had a problem. Retrying shortly.', true);
     if (path.startsWith('/rest/') && (res.status === 404 || body?.code === 'PGRST205' || body?.code === '42P01')) throw new SyncError('setup_needed', `Cloud setup error: ${new URL(this.cfg.url).hostname} · ${path.split('?')[0]} · HTTP ${res.status}${typeof body?.code === 'string' && /^[A-Z0-9_]{1,20}$/.test(body.code) ? ` (${body.code})` : ''}. Check that this is your intended project, that the SQL migrations were applied, and that the endpoint is available to authenticated users.`);
     throw new SyncError('rejected', msg);
+  }
+
+  /** Revoke other refresh sessions without clearing this device's current session. */
+  async revokeOtherSessions():Promise<void>{
+    await this.request('/auth/v1/logout?scope=others',{method:'POST'},true);
+  }
+
+  /** Provider verifies current password; never store either password or replace the local session. */
+  async changePassword(current:string,next:string):Promise<{revoked:boolean}>{
+    if(!current||!validNewPassword(next)||current===next)throw new SyncError('rejected','Choose a different new password of at least 12 characters (maximum 72 UTF-8 bytes).');
+    await this.verifiedUser();
+    await this.request('/auth/v1/user',{method:'PUT',body:JSON.stringify({current_password:current,password:next})},true);
+    try{await this.revokeOtherSessions();return {revoked:true};}catch{return {revoked:false};}
   }
 
   async submitSupport(kind: 'feedback'|'deletion', message: string): Promise<void> {

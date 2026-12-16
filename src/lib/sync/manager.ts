@@ -23,6 +23,7 @@ export class SyncManager {
   private snap: SyncSnapshot;
   private listeners = new Set<() => void>();
   private running = false;
+  private accountGeneration = 0;
   private again = false;
   private failures = 0;
   private timer: unknown = null;
@@ -96,13 +97,16 @@ export class SyncManager {
     if (!this.remote.session()) { this.set({ state: 'signed_out', email: undefined }); return; }
     if (this.retryTimer) { this.timers.clearTimeout(this.retryTimer); this.retryTimer = null; }
     this.running = true;
+    const generation = this.accountGeneration;
     this.set({ state: 'syncing', message: undefined, email: this.remote.session()?.user.email });
     try {
       await this.sync(this.db, this.remote);
+      const syncedAt = await lastSyncAt(this.db);
+      if (generation !== this.accountGeneration || !this.remote.session()) return;
       this.failures = 0;
-      this.set({ state: 'idle', message: undefined, lastSyncAt: await lastSyncAt(this.db), clockOffsetMs: this.clock.offset() });
+      this.set({ state: 'idle', message: undefined, lastSyncAt: syncedAt, clockOffsetMs: this.clock.offset() });
     } catch (e) {
-      this.fail(e instanceof SyncError ? e : new SyncError('server', 'Something went wrong while syncing.', true));
+      if (generation === this.accountGeneration) this.fail(e instanceof SyncError ? e : new SyncError('server', 'Something went wrong while syncing.', true));
     } finally {
       this.running = false;
       await this.refreshPending();
@@ -161,6 +165,7 @@ export class SyncManager {
   async signIn(email: string, password: string): Promise<void> {
     if (!this.remote) throw new SyncError('rejected', 'Cloud sync is not configured.');
     await this.remote.signIn(email.trim(), password);
+    this.accountGeneration++;
     this.failures = 0;
     this.set({ state: 'idle', email: email.trim(), message: undefined });
     await this.syncNow();
@@ -170,13 +175,16 @@ export class SyncManager {
   async signUp(email: string, password: string): Promise<boolean> {
     if (!this.remote) throw new SyncError('rejected', 'Cloud sync is not configured.');
     const { needsConfirmation } = await this.remote.signUp(email.trim(), password);
-    if (!needsConfirmation) { this.set({ state: 'idle', email: email.trim(), message: undefined }); await this.syncNow(); }
+    if (!needsConfirmation) { this.accountGeneration++; this.set({ state: 'idle', email: email.trim(), message: undefined }); await this.syncNow(); }
     return needsConfirmation;
   }
 
   /** Signs out. Data stays on this device; it just stops syncing. */
   async signOut(): Promise<void> {
     if (!this.remote) return;
+    this.accountGeneration++;
+    this.again = false;
+    if (this.timer) { this.timers.clearTimeout(this.timer); this.timer = null; }
     const logout = this.remote.signOut();
     if (this.retryTimer) { this.timers.clearTimeout(this.retryTimer); this.retryTimer = null; }
     this.set({ state: 'signed_out', email: undefined, message: undefined });

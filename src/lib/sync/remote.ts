@@ -1,5 +1,6 @@
 import type { SyncTable } from '../db';
 import { validNewPassword } from '../account-recovery';
+import { parseTermsVersion, hasAcceptedVersion, type TermsVersion } from '../terms';
 
 export type SyncErrorCode = 'not_signed_in' | 'offline' | 'auth_expired' | 'rate_limited' | 'server' | 'setup_needed' | 'different_account' | 'rejected';
 
@@ -206,6 +207,25 @@ export class SupabaseRemote implements Remote {
     const rows:unknown=await res.json();
     if(!Array.isArray(rows))throw new Error('Could not load request receipts.');
     return rows as SupportReceipt[];
+  }
+
+  async termsStatus():Promise<{terms:TermsVersion;accepted:boolean}>{
+    const owner=await this.userId();
+    const res=await this.request('/rest/v1/retain_terms_versions?select=version,body,published_at&active=eq.true', {method:'GET'},true);
+    const terms=parseTermsVersion(await res.json());
+    if(!terms)throw new Error('Approved service terms are not available.');
+    const q=new URLSearchParams({select:'version,accepted_at',version:'eq.'+terms.version});
+    const receipt=await this.request('/rest/v1/retain_terms_acceptances?'+q,{method:'GET'},true);
+    const accepted=hasAcceptedVersion(await receipt.json(),terms.version);
+    if(this.session()?.user.id!==owner)throw new Error('Account changed.');
+    return {terms,accepted};
+  }
+
+  async acceptTerms(version:string):Promise<void>{
+    if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(version))throw new Error('Invalid version.');
+    await this.request('/rest/v1/retain_terms_acceptances?on_conflict=user_id,version',{
+      method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify({version})
+    },true);
   }
 
   // ---------- data ----------

@@ -7,6 +7,7 @@ import { SyncManager, type SyncSnapshot } from '@/lib/sync/manager';
 import { SupabaseRemote } from '@/lib/sync/remote';
 import { setTokenProvider } from '@/lib/aiClient';
 import { setPrivacyReader } from '@/lib/account-privacy';
+import { hostedSessionStorage, LOGOUT_KEY, SESSION_KEY } from '@/lib/hosted-session-storage';
 
 const Ctx = createContext<SyncManager | null>(null);
 const NONE: SyncSnapshot = { state: 'unconfigured', pending: 0 };
@@ -24,7 +25,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       // NEXT_PUBLIC_ values are public by design: they are protected by row-level security in the database, not by secrecy.
       const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-      const remote = url && key ? new SupabaseRemote({ url, anonKey: key, storage: window.localStorage, lockAccount: PUBLIC_MODE, ownerId: typeof owner === 'string' ? owner : undefined }) : null;
+      const remote = url && key ? new SupabaseRemote({ url, anonKey: key, storage: PUBLIC_MODE ? hostedSessionStorage(window.sessionStorage,window.localStorage) : window.localStorage, lockAccount: PUBLIC_MODE, ownerId: typeof owner === 'string' ? owner : undefined }) : null;
       // AI calls carry the signed-in user's login so the server can check who is asking
       setTokenProvider(remote ? () => remote.accessToken() : null);
       m = new SyncManager(db, remote);
@@ -35,9 +36,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     } catch { /* no IndexedDB: show the public gate's setup message */ } };
     void initialise();
     const onStorage = (event: StorageEvent) => {
-      if (!PUBLIC_MODE || event.key !== 'retain.session') return;
-      const id = (raw: string | null) => { try { return raw ? JSON.parse(raw).user?.id : null; } catch { return null; } };
-      if (id(event.oldValue) !== id(event.newValue)) window.location.reload();
+      if(!PUBLIC_MODE||event.storageArea!==window.localStorage)return;
+      if(event.key===LOGOUT_KEY||event.key===null){
+        window.sessionStorage.removeItem(SESSION_KEY);
+        m?.stop();
+        window.location.reload();
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => { cancelled = true; window.removeEventListener('storage', onStorage); m?.stop(); setTokenProvider(null); if(PUBLIC_MODE)setPrivacyReader(null); };

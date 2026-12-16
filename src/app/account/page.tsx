@@ -46,7 +46,7 @@ export default function AccountPage() {
       {signedOut && (
         <section className="panel stack">
           <h2>{PUBLIC_MODE?'Sign in to your invited account':'Sign in or create an account'}</h2>
-          {PUBLIC_MODE&&<p className="small">Invite-only beta. Read <Link href="/privacy">privacy and data information</Link> first. Use a private browser profile; email confirmation may be required.</p>}
+          {PUBLIC_MODE&&<p className="small">Invite-only beta. Read <Link href="/privacy">privacy and data information</Link> first. Use a private browser profile. Hosted sign-in is stored in this tab; other tabs may need their own sign-in. Browser session restoration can retain it. Sign out explicitly on shared devices.</p>}
           <p className="muted small">Your cards and progress are saved to your account so they follow you to your phone or another computer. Everything on this device stays here and keeps working offline.</p>
           <form className="stack" onSubmit={(e) => {
             e.preventDefault();

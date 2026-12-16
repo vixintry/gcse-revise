@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
+import {headers} from 'next/headers';
 import './globals.css';
 import { PublicGate } from '@/components/PublicGate';
 import { PUBLIC_MODE } from '@/lib/public-mode';
@@ -11,10 +12,11 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 const themeScript = `try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce=PUBLIC_MODE&&process.env.RETAIN_STRICT_CSP==='1'?(await headers()).get('x-retain-nonce')??undefined:undefined;
   return (
     <html lang="en-GB" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
+      <head><script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
         <SyncProvider>
         <a className="skip-link" href="#main-content">Skip to main content</a>

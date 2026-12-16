@@ -29,6 +29,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
           NEXT_PUBLIC_SUPABASE_ANON_KEY: fake-public-key
           RETAIN_RESOURCE_CSP: '1'
+          RETAIN_STRICT_CSP: '1'
       - name: Install isolated browser test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/retain-browser" --no-fund --no-audit --save-exact playwright@1.66.0
@@ -42,6 +43,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
           NEXT_PUBLIC_SUPABASE_ANON_KEY: fake-public-key
           RETAIN_RESOURCE_CSP: '1'
+          RETAIN_STRICT_CSP: '1'
         run: |
           npm run start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/retain-server.log" 2>&1 &
           server=$!

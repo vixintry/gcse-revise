@@ -36,6 +36,7 @@ const SESSION_KEY = 'retain.session';
 export class SupabaseRemote implements Remote {
   private pinnedOwner?: string;
   private sessionEpoch = 0;
+  private refreshing: {token:string;task:Promise<Session>}|null=null;
   constructor(private cfg: { url: string; anonKey: string; storage: KV; fetch?: typeof fetch; now?: () => number; lockAccount?: boolean; ownerId?: string }) {
     this.pinnedOwner = cfg.ownerId;
     this.cfg.url = cfg.url.replace(/\/+$/, '');
@@ -66,7 +67,7 @@ export class SupabaseRemote implements Remote {
   private clear() { this.sessionEpoch++; this.cfg.storage.removeItem(SESSION_KEY); }
 
   private toSession(d: any): Session {
-    if (!d?.access_token || !d?.refresh_token || !d?.user?.id) throw new SyncError('rejected', 'Unexpected response from the sign-in service.');
+    if (typeof d?.access_token!=='string'||!d.access_token||typeof d?.refresh_token!=='string'||!d.refresh_token||typeof d?.user?.id!=='string'||!d.user.id) throw new SyncError('rejected', 'Unexpected response from the sign-in service.');
     return {
       access_token: d.access_token, refresh_token: d.refresh_token,
       expires_at: d.expires_at ?? Math.floor(this.now() / 1000) + (d.expires_in ?? 3600),
@@ -97,7 +98,16 @@ export class SupabaseRemote implements Remote {
     if (s) await this.doFetch(`${this.cfg.url}/auth/v1/logout${this.cfg.lockAccount?'?scope=local':''}`, { method: 'POST', cache: 'no-store', redirect: 'error', headers: { apikey: this.cfg.anonKey, Authorization: `Bearer ${s.access_token}` } }).catch(() => {});
   }
 
-  private async refresh(s: Session): Promise<Session> {
+  private refresh(s:Session):Promise<Session>{
+    if(this.refreshing?.token===s.refresh_token)return this.refreshing.task;
+    const task=this.refreshOnce(s);
+    this.refreshing={token:s.refresh_token,task};
+    const cleanup=()=>{if(this.refreshing?.task===task)this.refreshing=null;};
+    void task.then(cleanup,cleanup);
+    return task;
+  }
+
+  private async refreshOnce(s: Session): Promise<Session> {
     let res: Response;
     try {
       res = await this.request('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: s.refresh_token }) }, false);

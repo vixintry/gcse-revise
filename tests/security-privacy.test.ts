@@ -40,3 +40,22 @@ describe('hosted authentication safety using synthetic sessions',()=>{
     expect(fetcher.mock.calls[0][1]).toMatchObject({cache:'no-store',redirect:'error'});
   });
 });
+
+import { patternTrackingEnabled, savedTypedAnswer, setPatternTracking } from '@/lib/study-privacy';
+describe('optional study privacy controls',()=>{
+  it('does not enable hosted pattern tracking by default or on storage failure',()=>{
+    expect(patternTrackingEnabled(true,{getItem:()=>null})).toBe(false);
+    expect(patternTrackingEnabled(true,{getItem:()=>{throw new Error('blocked')}})).toBe(false);
+    expect(patternTrackingEnabled(false)).toBe(true);
+  });
+  it('honours deliberate on and off choices',()=>{
+    let preference:string|null=null;
+    const storage={getItem:()=>preference,setItem:(_k:string,v:string)=>{preference=v;}};
+    setPatternTracking(true,storage);expect(patternTrackingEnabled(true,storage)).toBe(true);
+    setPatternTracking(false,storage);expect(patternTrackingEnabled(true,storage)).toBe(false);
+  });
+  it('does not keep written answers without the per-run choice',()=>{
+    expect(savedTypedAnswer('synthetic answer',false)).toBeUndefined();
+    expect(savedTypedAnswer('synthetic answer',true)).toBe('synthetic answer');
+  });
+});

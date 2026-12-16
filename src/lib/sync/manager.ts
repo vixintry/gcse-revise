@@ -1,7 +1,7 @@
 import type { AppDB } from '../db';
 import { systemClock, type Clock } from '../clock';
 import { lastSyncAt, pendingCount, syncOnce, migrateLocalAccount, type SyncReport } from './engine';
-import { SyncError, type SupabaseRemote } from './remote';
+import { SyncError, type SupabaseRemote, type SupportKind, type SupportReceipt } from './remote';
 
 export type SyncState = 'unconfigured' | 'signed_out' | 'idle' | 'syncing' | 'offline' | 'error' | 'setup_needed' | 'auth_expired' | 'different_account';
 export interface SyncSnapshot { state: SyncState; pending: number; lastSyncAt?: number; email?: string; message?: string; clockOffsetMs?: number }
@@ -146,7 +146,15 @@ export class SyncManager {
     await this.syncNow();
   }
 
-  async submitSupport(kind:'feedback'|'deletion', message:string):Promise<void> {
+  async supportReceipts():Promise<SupportReceipt[]>{
+    if(!this.remote||!this.accountId||this.snap.state==='different_account')throw new Error('Sign in first.');
+    const owner=this.accountId;
+    const receipts=await this.remote.supportReceipts();
+    if(this.accountId!==owner)throw new Error('Account changed.');
+    return receipts;
+  }
+
+  async submitSupport(kind:SupportKind, message:string):Promise<void> {
     if (!this.remote || !this.accountId || this.snap.state==='different_account') throw new Error('Sign in first.');
     await this.remote.verifiedUser();
     await this.remote.submitSupport(kind,message);

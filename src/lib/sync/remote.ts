@@ -1,4 +1,5 @@
 import type { SyncTable } from '../db';
+import {parseAccountExport} from '../account-export';
 import { validNewPassword } from '../account-recovery';
 import { parseTermsVersion, hasAcceptedVersion, type TermsVersion } from '../terms';
 import { parsePrivacyChoices,validPrivacyChoice,type PrivacyChoices,type PrivacyPurpose,type PrivacyChoice } from '../account-privacy';
@@ -256,6 +257,15 @@ export class SupabaseRemote implements Remote {
     const owner=await this.userId(),epoch=this.sessionEpoch;
     await this.request('/rest/v1/rpc/retain_set_privacy_choice',{method:'POST',signal:AbortSignal.timeout(10000),body:JSON.stringify({p_purpose:purpose,p_choice:choice})},true);
     if(this.session()?.user.id!==owner||this.sessionEpoch!==epoch)throw new Error('Account changed.');
+  }
+
+  async exportAccountData(){
+    const epoch=this.sessionEpoch;
+    const account=await this.verifiedUser();
+    const res=await this.request('/rest/v1/rpc/retain_export_my_data',{method:'POST',signal:AbortSignal.timeout(30000),body:'{}'},true);
+    const cloud=parseAccountExport(await res.json(),account.id);
+    if(this.session()?.user.id!==account.id||this.sessionEpoch!==epoch)throw Error('Account changed. No data was exported.');
+    return {account,cloud};
   }
 
   // ---------- data ----------

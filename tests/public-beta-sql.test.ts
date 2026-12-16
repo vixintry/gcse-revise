@@ -19,6 +19,7 @@ beforeAll(async()=>{
   await db.exec(sql('0008_support_lifecycle.sql'));
   await db.exec(sql('0009_terms_acceptance.sql'));
   await db.exec(sql('0010_account_privacy_preferences.sql'));
+  await db.exec(sql('0011_account_data_export.sql'));
 },60000);
 afterAll(async()=>{await db?.close();});
 async function as<T>(role:string,fn:()=>Promise<T>,uid=A){
@@ -139,5 +140,21 @@ describe('study record write isolation and erasure in a disposable database',()=
       expect((await db.query(`select user_id from public.${table} where user_id='${C}'`)).rows).toHaveLength(0);
     }
     expect((await db.query(`select id from public.cards where user_id='${A}' and id='privacy-fixture'`)).rows).toHaveLength(1);
+  });
+});
+
+ describe('account cloud export',()=>{
+  it('returns all ten categories and only the current account, including support and preferences',async()=>{
+    const result=(await as('authenticated',()=>db.query<{data:any}>('select public.retain_export_my_data() as data'),A)).rows[0].data;
+    expect(result.owner).toBe(A);
+    expect(Object.keys(result.records)).toHaveLength(10);
+    expect(result.records.cards.length).toBeGreaterThan(0);
+    expect(result.records.retain_support.length).toBeGreaterThan(0);
+    expect(result.records.retain_privacy_preferences.length).toBeGreaterThan(0);
+    for(const rows of Object.values(result.records) as any[][])expect(rows.every(row=>row.user_id===A)).toBe(true);
+    const other=(await as('authenticated',()=>db.query<{data:any}>('select public.retain_export_my_data() as data'),B)).rows[0].data;
+    expect(other.owner).toBe(B);
+    expect(other.records.cards).toHaveLength(0);
+    await expect(as('anon',()=>db.query('select public.retain_export_my_data()'))).rejects.toThrow();
   });
 });

@@ -16,6 +16,8 @@ try{
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
     if(url.pathname==='/auth/v1/token'&&req.postDataJSON()?.password==='synthetic-wrong')return route.fulfill({status:400,headers:cors,json:{message:'Invalid login credentials'}});
     if(url.pathname==='/auth/v1/token')return route.fulfill({status:200,headers:cors,json:{access_token:'synthetic-access',refresh_token:'synthetic-refresh',expires_in:3600,user:{id:'synthetic-a',email:'fixture@example.invalid'}}});
+    if(url.pathname==='/auth/v1/user')return route.fulfill({status:200,headers:cors,json:{id:'synthetic-a',email:'fixture@example.invalid'}});
+    if(url.pathname==='/rest/v1/rpc/retain_export_my_data')return route.fulfill({status:200,headers:cors,json:{owner:'synthetic-a',exported_at:'2026-12-16T00:00:00Z',records:Object.fromEntries(['folders','decks','cards','reviews','misconceptions','memories','planner_records','retain_support','retain_terms_acceptances','retain_privacy_preferences'].map(t=>[t,[]]))}});
     if(url.pathname==='/auth/v1/logout')return route.fulfill({status:204,headers:cors});
     if(url.pathname==='/rest/v1/rpc/server_time')return route.fulfill({status:200,headers:cors,json:Date.now()});
     if(url.pathname==='/rest/v1/retain_privacy_preferences'&&req.method()==='GET')return route.fulfill({status:200,headers:cors,json:[...preferences].map(([purpose,choice])=>({purpose,choice,updated_at:'2026-12-16T00:00:00Z'}))});
@@ -29,6 +31,9 @@ try{
   await context.route('https://example.invalid/**',provider);
   const page=await context.newPage();page.setDefaultTimeout(20000);
   page.on('pageerror',e=>errors.push(e.name));
+  const health=await page.request.get(base+'/api/health');
+  assert.deepEqual(await health.json(),{status:'ok'});
+  assert.match(health.headers()['cache-control'],/no-store/);
   const response=await page.goto(base+'/history');
   assert.equal(response.status(),200);
   const headers=await response.allHeaders();
@@ -68,6 +73,13 @@ try{
   assert.ok(await page.evaluate(()=>sessionStorage.getItem('retain.session')));
   await page.goto(base+'/backup');
   await page.getByRole('button',{name:'Download study backup'}).waitFor();
+  const downloadPromise=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download cloud account data'}).click();
+  const download=await downloadPromise;
+  assert.equal(download.suggestedFilename(),'retain-account-data.json');
+  await page.setViewportSize({width:320,height:800});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await page.setViewportSize({width:375,height:812});
   await page.goto(base+'/privacy/settings');
   const answers=page.getByRole('checkbox',{name:'Save my written answers'});
   const patterns=page.getByRole('checkbox',{name:'Identify recurring difficulties'});

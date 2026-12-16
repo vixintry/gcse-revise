@@ -147,6 +147,14 @@ export class SyncManager {
     await this.syncNow();
   }
 
+  async exportAccountData(){
+    if(!this.remote||!this.accountId||this.snap.state==='different_account')throw Error('Sign in first.');
+    const owner=this.accountId,generation=this.accountGeneration;
+    const data=await this.remote.exportAccountData();
+    if(this.accountId!==owner||this.accountGeneration!==generation)throw Error('Account changed.');
+    return data;
+  }
+
   async privacyChoices(){
     if(!this.remote||!this.accountId||this.snap.state==='different_account')throw new Error('Sign in first.');
     return this.remote.privacyChoices();

@@ -18,6 +18,7 @@ beforeAll(async()=>{
   await db.exec(sql('0007_beta_support.sql'));
   await db.exec(sql('0008_support_lifecycle.sql'));
   await db.exec(sql('0009_terms_acceptance.sql'));
+  await db.exec(sql('0010_account_privacy_preferences.sql'));
 },60000);
 afterAll(async()=>{await db?.close();});
 async function as<T>(role:string,fn:()=>Promise<T>,uid=A){
@@ -98,6 +99,23 @@ describe('versioned service terms evidence',()=>{
   });
 });
 
+describe('account-wide independent privacy preferences',()=>{
+  it('starts with no opt-in, isolates account choices and allows independent withdrawal',async()=>{
+    expect((await as('authenticated',()=>db.query('select * from public.retain_privacy_preferences'),A)).rows).toHaveLength(0);
+    await as('authenticated',()=>db.exec("select public.retain_set_privacy_choice('written_answers','on');select public.retain_set_privacy_choice('recall_checks','rare')"),A);
+    expect((await as('authenticated',()=>db.query('select * from public.retain_privacy_preferences'),B)).rows).toHaveLength(0);
+    await as('authenticated',()=>db.exec("select public.retain_set_privacy_choice('written_answers','off')"),A);
+    expect((await as('authenticated',()=>db.query("select purpose,choice from public.retain_privacy_preferences order by purpose"),A)).rows).toEqual([{purpose:'recall_checks',choice:'rare'},{purpose:'written_answers',choice:'off'}]);
+  });
+  it('denies anonymous access, direct forged writes and invalid choices',async()=>{
+    await expect(as('anon',()=>db.query('select * from public.retain_privacy_preferences'))).rejects.toThrow();
+    await expect(as('anon',()=>db.exec("select public.retain_set_privacy_choice('written_answers','on')"))).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("select public.retain_set_privacy_choice('written_answers','adaptive')"),B)).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("update public.retain_privacy_preferences set choice='on'"),B)).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("insert into public.retain_privacy_preferences(user_id,purpose,choice) values('${A}','learning_patterns','on')"),B)).rejects.toThrow();
+  });
+});
+
 describe('study record write isolation and erasure in a disposable database',()=>{
   for(const table of ['cards','decks','folders','reviews','memories','misconceptions','planner_records']){
     it('prevents another learner changing or removing '+table+' rows',async()=>{
@@ -115,8 +133,9 @@ describe('study record write isolation and erasure in a disposable database',()=
     for(const table of tables)await as('authenticated',()=>db.exec(`insert into public.${table}(id,updated_at,data) values('erasure-fixture',100,'{}')`),C);
     await as('authenticated',()=>db.exec("insert into public.retain_support(kind,message) values('deletion','synthetic test')"),C);
     await as('authenticated',()=>db.exec("insert into public.retain_terms_acceptances(version) values('test-v2')"),C);
+    await as('authenticated',()=>db.exec("select public.retain_set_privacy_choice('written_answers','on')"),C);
     await db.exec(`delete from auth.users where id='${C}'`);
-    for(const table of [...tables,'retain_support','retain_terms_acceptances']){
+    for(const table of [...tables,'retain_support','retain_terms_acceptances','retain_privacy_preferences']){
       expect((await db.query(`select user_id from public.${table} where user_id='${C}'`)).rows).toHaveLength(0);
     }
     expect((await db.query(`select id from public.cards where user_id='${A}' and id='privacy-fixture'`)).rows).toHaveLength(1);

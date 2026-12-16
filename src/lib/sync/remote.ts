@@ -1,6 +1,7 @@
 import type { SyncTable } from '../db';
 import { validNewPassword } from '../account-recovery';
 import { parseTermsVersion, hasAcceptedVersion, type TermsVersion } from '../terms';
+import { parsePrivacyChoices,validPrivacyChoice,type PrivacyChoices,type PrivacyPurpose,type PrivacyChoice } from '../account-privacy';
 
 export type SyncErrorCode = 'not_signed_in' | 'offline' | 'auth_expired' | 'rate_limited' | 'server' | 'setup_needed' | 'different_account' | 'rejected';
 
@@ -230,6 +231,21 @@ export class SupabaseRemote implements Remote {
     await this.request('/rest/v1/retain_terms_acceptances?on_conflict=user_id,version',{
       method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify({version})
     },true);
+  }
+
+  /** Read current account choices; never use browser-local opt-ins as cloud permission. */
+  async privacyChoices():Promise<PrivacyChoices>{
+    const owner=await this.userId(),epoch=this.sessionEpoch;
+    const res=await this.request('/rest/v1/retain_privacy_preferences?select=purpose,choice,updated_at',{method:'GET',signal:AbortSignal.timeout(2000)},true);
+    const choices=parsePrivacyChoices(await res.json());
+    if(!choices||this.session()?.user.id!==owner||this.sessionEpoch!==epoch)throw new Error('Could not verify account privacy settings.');
+    return choices;
+  }
+  async setPrivacyChoice(purpose:PrivacyPurpose,choice:PrivacyChoice):Promise<void>{
+    if(!validPrivacyChoice(purpose,choice))throw new Error('Invalid privacy setting.');
+    const owner=await this.userId(),epoch=this.sessionEpoch;
+    await this.request('/rest/v1/rpc/retain_set_privacy_choice',{method:'POST',signal:AbortSignal.timeout(10000),body:JSON.stringify({p_purpose:purpose,p_choice:choice})},true);
+    if(this.session()?.user.id!==owner||this.sessionEpoch!==epoch)throw new Error('Account changed.');
   }
 
   // ---------- data ----------

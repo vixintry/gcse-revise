@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'next/navigation';
 import { getDB, type CardRec, type Deck } from '@/lib/db';
 import { makeRepo, uid } from '@/lib/repo';
-import { buildSession, currentCardId, isFinished, jumpTo, rate, skipCurrent, undo, type Session } from '@/lib/scheduler/session';
+import { buildSession, currentCardId, isFinished, jumpTo, rate, skipCurrent, undo, cancelPendingRecallChecks, type Session } from '@/lib/scheduler/session';
 import { State, type Grade } from '@/lib/scheduler/fsrs';
 import { Rich } from '@/components/Rich';
 import { byPosition } from '@/lib/order';
@@ -12,7 +12,7 @@ import { relevantMemories } from '@/lib/learning/misconceptions';
 import type { Memory } from '@/lib/db';
 import { postAI } from '@/lib/aiClient';
 import { PUBLIC_MODE } from '@/lib/public-mode';
-import { savedTypedAnswer, writtenAnswersEnabled } from '@/lib/study-privacy';
+import { readPrivacyForProcessing,RecallPreferenceUnavailable } from '@/lib/account-privacy';
 import { addRecallChecks, readRecallSetting } from '@/lib/scheduler/adaptive-recall';
 
 type AIState = { kind: string; text?: string; verdict?: string; error?: string; loading?: boolean } | null;
@@ -49,8 +49,6 @@ function Review() {
   const [editing, setEditing] = useState<{ id: string; front: string; back: string; topic: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [answer, setAnswer] = useState('');
-  const [keepAnswers,setKeepAnswers]=useState(!PUBLIC_MODE);
-  useEffect(()=>{const update=()=>setKeepAnswers(writtenAnswersEnabled());update();window.addEventListener('storage',update);return()=>window.removeEventListener('storage',update);},[]);
   const [variant,setVariant] = useState<{id:string;front:string}|null>(null);
   const [variantBusy,setVariantBusy] = useState(false);
   const variantToken=useRef(0);
@@ -84,7 +82,8 @@ function Review() {
     } else if (deckId) all = all.filter(c => c.deckId === deckId);
     const now = new Date();
     const regular = buildSession(all, { now, newLimit, maxCards: folderId ? all.length : 60, mode, excludeIds: excluded });
-    const planned = mode === 'due' ? addRecallChecks(regular, allCards.filter(c => !excluded.has(c.id)), all, ds, history, now, readRecallSetting(), now.getTime() | 0) : regular;
+    const recall=PUBLIC_MODE?(mode==='due'&&regular.queue.length>=25?(await readPrivacyForProcessing()).recall:'off'):readRecallSetting();
+    const planned = mode === 'due' ? addRecallChecks(regular, allCards.filter(c => !excluded.has(c.id)), all, ds, history, now, recall, now.getTime() | 0) : regular;
     const extras = new Set(Object.keys(planned.recallChecks ?? {}));
     return {
       planned, notes,
@@ -137,12 +136,18 @@ function Review() {
     const eventId = uid();
     const r = rate(session, grade, eventId);
     try {
-      await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit, typedAnswer: savedTypedAnswer(answer,writtenAnswersEnabled()), recallCheck: session.recallChecks?.[id], presentedQuestion: variant?.id===id?variant.front:undefined });
+      await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit, typedAnswer: PUBLIC_MODE?(answer||undefined):answer, recallCheck: session.recallChecks?.[id], presentedQuestion: variant?.id===id?variant.front:undefined });
       setSession(r.session); resetCardUi();
-    } catch {
-      setSaveError('This rating could not be saved on this device, so it was not counted. Press the rating again to retry.');
+    } catch (e) {
+      if(e instanceof RecallPreferenceUnavailable){
+        const next=cancelPendingRecallChecks(session);
+        setSession(next);
+        setCards(prev=>new Map([...prev].filter(([id])=>scopeIds.has(id)||next.order.includes(id))));
+        resetCardUi();
+        setSaveError('Optional recall checks were paused because the account preference could not be confirmed or is off. Your normal ratings are unchanged.');
+      }else setSaveError('This rating could not be saved on this device, so it was not counted. Press the rating again to retry.');
     } finally { busy.current = false; }
-  }, [session, repo, revealed, previewId, editing, answer, variant]);
+  }, [session, repo, revealed, previewId, editing, answer, variant, scopeIds, resetCardUi]);
 
   const onUndo = useCallback(async () => {
     if (!session || !repo || busy.current || editing) return;
@@ -345,8 +350,8 @@ function Review() {
 
       {!revealed && !previewId && (
         <>
-          <textarea aria-label="Your answer (optional)" placeholder={keepAnswers?"Type your answer (optional; saved with your rating)":"Type your answer (optional; not saved)"} maxLength={12000} rows={2} value={answer} disabled={variantBusy} onChange={(e) => setAnswer(e.target.value)} />
-          {PUBLIC_MODE&&<p className="small muted">Written answers: {keepAnswers?"saved with ratings":"not saved"}. <Link href="/privacy/settings">Privacy settings</Link>. Do not enter personal details.</p>}
+          <textarea aria-label="Your answer (optional)" placeholder={PUBLIC_MODE?"Type your answer (optional)":"Type your answer (optional; saved with your rating)"} maxLength={12000} rows={2} value={answer} disabled={variantBusy} onChange={(e) => setAnswer(e.target.value)} />
+          {PUBLIC_MODE&&<p className="small muted">Written answers are saved only when enabled in your account and the choice can be checked when you rate. <Link href="/privacy/settings">Privacy settings</Link>. Do not enter personal details.</p>}
           <div className="row">
             <button className="btn primary" disabled={variantBusy} onClick={() => setRevealed(true)}>Show answer <kbd>Space</kbd></button>
             <button className="btn" onClick={skipCurrentCard}>Skip card</button>

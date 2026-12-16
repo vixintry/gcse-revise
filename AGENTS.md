@@ -28,3 +28,5 @@ A new chat must actually read these files to use them. Repository documentation 
 - Group development into meaningful batches and minimise repeat prompts; never confuse one-time terms acceptance with optional data consent. Keep preferences independently selectable and revocable. Preserve private beta and personal data. Do not claim asynchronous work or certify publication without evidence.
 
 - Evening follow-up: see the last section of the 16 December handoff for the hosted first-sync ownership and backup transaction guards. Verify the new head's CI rather than assuming it passed; all release gates remain in force.
+
+- Follow-up: the review branch adds migration 0010 and account-wide optional choices; do not apply to the live beta or personal database. Verify new CI, stage on an isolated project and retain all legal/operator gates. The evening handoff supersedes historical browser-local choice descriptions.

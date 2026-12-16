@@ -6,6 +6,7 @@ import { getDB } from '@/lib/db';
 import { SyncManager, type SyncSnapshot } from '@/lib/sync/manager';
 import { SupabaseRemote } from '@/lib/sync/remote';
 import { setTokenProvider } from '@/lib/aiClient';
+import { setPrivacyReader } from '@/lib/account-privacy';
 
 const Ctx = createContext<SyncManager | null>(null);
 const NONE: SyncSnapshot = { state: 'unconfigured', pending: 0 };
@@ -27,6 +28,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       // AI calls carry the signed-in user's login so the server can check who is asking
       setTokenProvider(remote ? () => remote.accessToken() : null);
       m = new SyncManager(db, remote);
+      const manager=m;
+      if(PUBLIC_MODE)setPrivacyReader(()=>manager.privacyChoices());
       m.start();
       setMgr(m);
     } catch { /* no IndexedDB: show the public gate's setup message */ } };
@@ -37,7 +40,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       if (id(event.oldValue) !== id(event.newValue)) window.location.reload();
     };
     window.addEventListener('storage', onStorage);
-    return () => { cancelled = true; window.removeEventListener('storage', onStorage); m?.stop(); setTokenProvider(null); };
+    return () => { cancelled = true; window.removeEventListener('storage', onStorage); m?.stop(); setTokenProvider(null); if(PUBLIC_MODE)setPrivacyReader(null); };
   }, []);
   return <Ctx.Provider value={mgr}>{children}</Ctx.Provider>;
 }

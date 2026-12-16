@@ -146,6 +146,16 @@ export function undo(session: Session): { session: Session; step: Step } | null 
   };
 }
 
+/** Drop uncompleted optional checks without changing any recorded ratings or normal undo history. */
+export function cancelPendingRecallChecks(session:Session):Session{
+  const pending=new Set(session.queue.filter(id=>Boolean(session.recallChecks?.[id])));
+  if(!pending.size)return session;
+  const order=session.order.filter(id=>!pending.has(id));
+  return {...session,queue:session.queue.filter(id=>!pending.has(id)),order,total:order.length,
+    recallChecks:Object.fromEntries(Object.entries(session.recallChecks??{}).filter(([id])=>!pending.has(id))),
+    steps:session.steps.map(step=>({...step,queueBefore:step.queueBefore.filter(id=>!pending.has(id))}))};
+}
+
 // ---------------- queue building ----------------
 
 export interface QueueCard { id: string; deckId: string; createdAt: number; position?: number; fsrs: Card }

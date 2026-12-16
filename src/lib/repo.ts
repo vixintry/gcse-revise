@@ -1,5 +1,7 @@
 import { AppDB, type CardRec, type Deck, type Folder, type Diagnosis, type Memory, type MisconceptionStatus, type ReviewRec, type SyncTable } from './db';
 import { patternTrackingEnabled } from './study-privacy';
+import { PUBLIC_MODE } from './public-mode';
+import { readPrivacyForProcessing,RecallPreferenceUnavailable } from './account-privacy';
 import { RULES, deriveMemories, reconcile } from './learning/misconceptions';
 import { newFsrsCard, scheduleCard, type Grade } from './scheduler/fsrs';
 import { byPosition, itemKey, moveItem, type LibraryItem, visibleParents } from './order';
@@ -192,6 +194,8 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
       rating: Grade; commit: Grade | null; now?: Date; typedAnswer?: string; recallCheck?: ReviewRec['recallCheck']; presentedQuestion?: string;
     }): Promise<{ duplicate: boolean }> {
       const now = input.now ?? new Date(clock.now());
+      const privacy=PUBLIC_MODE&&(input.typedAnswer!==undefined||input.recallCheck)?await readPrivacyForProcessing():null;
+      if(PUBLIC_MODE&&input.recallCheck&&(!privacy||privacy.recall==='off'))throw new RecallPreferenceUnavailable();
       return db.transaction('rw', db.cards, db.reviews, db.decks, async () => {
         if (await db.reviews.get(input.id)) return { duplicate: true };
         const card = await db.cards.get(input.cardId);
@@ -200,7 +204,7 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
         const rec: ReviewRec = {
           id: input.id, cardId: card.id, deckId: card.deckId, sessionId: input.sessionId,
           attempt: input.attempt, rating: input.rating, ts: now.getTime(), committed: input.commit !== null, dirty: DIRTY,
-          typedAnswer: input.typedAnswer,
+          typedAnswer: !PUBLIC_MODE||privacy?.writtenAnswers?input.typedAnswer:undefined,
           recallCheck: input.recallCheck,
           presentedQuestion: input.presentedQuestion,
           cardSnapshot: { front: card.front, back: card.back, topic: card.topic, deckName: deck?.name, subject: deck?.subject, examBoard: deck?.examBoard },
@@ -221,7 +225,7 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
 
     /** Re-run misconception detection on real review history and keep derived memories in step. Idempotent. */
     async runDetection(now = new Date(clock.now())): Promise<{ changed: number }> {
-      if (!patternTrackingEnabled()) return { changed: 0 };
+      if (PUBLIC_MODE?!(await readPrivacyForProcessing()).patterns:!patternTrackingEnabled()) return { changed: 0 };
       return db.transaction('rw', [db.decks, db.cards, db.reviews, db.misconceptions, db.memories, db.tombstones], async () => {
         const [decks, cards, existing, memories] = await Promise.all([db.decks.toArray(), db.cards.toArray(), db.misconceptions.toArray(), db.memories.toArray()]);
         const reviews = await db.reviews.where('ts').above(now.getTime() - RULES.windowDays * 86_400_000).toArray();

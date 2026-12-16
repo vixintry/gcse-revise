@@ -1,4 +1,5 @@
 import type { AppDB } from '../db';
+import type { PrivacyPurpose,PrivacyChoice } from '../account-privacy';
 import { systemClock, type Clock } from '../clock';
 import { lastSyncAt, pendingCount, syncOnce, migrateLocalAccount, type SyncReport } from './engine';
 import { SyncError, type SupabaseRemote, type SupportKind, type SupportReceipt } from './remote';
@@ -144,6 +145,15 @@ export class SyncManager {
       await this.refreshPending();
     } finally { this.running = false; }
     await this.syncNow();
+  }
+
+  async privacyChoices(){
+    if(!this.remote||!this.accountId||this.snap.state==='different_account')throw new Error('Sign in first.');
+    return this.remote.privacyChoices();
+  }
+  async setPrivacyChoice(purpose:PrivacyPurpose,choice:PrivacyChoice){
+    if(!this.remote||!this.accountId||this.snap.state==='different_account')throw new Error('Sign in first.');
+    await this.remote.setPrivacyChoice(purpose,choice);
   }
 
   async termsStatus(){

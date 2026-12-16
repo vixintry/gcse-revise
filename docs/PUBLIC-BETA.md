@@ -86,3 +86,5 @@ Not implemented or not independently verified: automatic account deletion, live 
 
 ## Security-review branch release requirements
 Do not deploy this branch to production before the evidence and approvals in [RELEASE-READINESS.md](RELEASE-READINESS.md) are complete. Migrations 0008_support_lifecycle.sql and 0009_terms_acceptance.sql are additive and currently not applied to the live beta. Review and test them on the separate protected project, not the personal database. Recovery and terms flags remain off. The terms table is empty by design until the responsible operator publishes approved text; draft terms must not be accepted. See [OPERATOR-PRIVACY-RUNBOOK.md](OPERATOR-PRIVACY-RUNBOOK.md).
+
+Review-branch follow-up: migration 0010_account_privacy_preferences.sql must also be staged before matching account-wide privacy settings are tested. It records current independent preferences, not consent. See the latest handoff; no live migration or registration change.

@@ -10,16 +10,23 @@ const errors=[];
 try{
   const context=await browser.newContext({viewport:{width:375,height:812}});
   // Intercept all synthetic provider traffic. No real token, email or learner data.
-  await context.route('https://example.invalid/**',async route=>{
+  const preferences=new Map();
+  const provider=async route=>{
     const req=route.request();const url=new URL(req.url());
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
     if(url.pathname==='/auth/v1/token'&&req.postDataJSON()?.password==='synthetic-wrong')return route.fulfill({status:400,headers:cors,json:{message:'Invalid login credentials'}});
     if(url.pathname==='/auth/v1/token')return route.fulfill({status:200,headers:cors,json:{access_token:'synthetic-access',refresh_token:'synthetic-refresh',expires_in:3600,user:{id:'synthetic-a',email:'fixture@example.invalid'}}});
     if(url.pathname==='/auth/v1/logout')return route.fulfill({status:204,headers:cors});
     if(url.pathname==='/rest/v1/rpc/server_time')return route.fulfill({status:200,headers:cors,json:Date.now()});
+    if(url.pathname==='/rest/v1/retain_privacy_preferences'&&req.method()==='GET')return route.fulfill({status:200,headers:cors,json:[...preferences].map(([purpose,choice])=>({purpose,choice,updated_at:'2026-12-16T00:00:00Z'}))});
+    if(url.pathname==='/rest/v1/rpc/retain_set_privacy_choice'&&req.method()==='POST'){
+      const {p_purpose,p_choice}=req.postDataJSON();preferences.set(p_purpose,p_choice);
+      return route.fulfill({status:204,headers:cors});
+    }
     if(url.pathname.startsWith('/rest/v1/')&&req.method()==='GET')return route.fulfill({status:200,headers:cors,json:[]});
     return route.fulfill({status:403,headers:cors,json:{message:'Unrecognised synthetic request'}});
-  });
+  };
+  await context.route('https://example.invalid/**',provider);
   const page=await context.newPage();page.setDefaultTimeout(20000);
   page.on('pageerror',e=>errors.push(e.name));
   const response=await page.goto(base+'/history');
@@ -59,11 +66,30 @@ try{
   assert.equal(await patterns.isChecked(),false);
   assert.equal(await page.getByLabel('Frequency for future revision batches').inputValue(),'off');
   await answers.check();
+  await page.getByRole('status').filter({hasText:'Saving account preference'}).waitFor({state:'hidden'});
   await page.reload();
   await answers.waitFor();
   assert.equal(await answers.isChecked(),true);
   assert.equal(await patterns.isChecked(),false);
-  await answers.uncheck();
+  // A separate browser context signs in to the same synthetic account and withdraws one choice.
+  const second=await browser.newContext({viewport:{width:375,height:812}});
+  await second.route('https://example.invalid/**',provider);
+  const other=await second.newPage();
+  await other.goto(base+'/account');
+  await other.getByLabel('Email',{exact:true}).fill('fixture@example.invalid');
+  await other.getByLabel('Password (at least 8 characters)').fill('synthetic-password');
+  await other.getByRole('button',{name:'Sign in',exact:true}).click();
+  await other.getByRole('heading',{name:'Signed in as fixture@example.invalid'}).waitFor();
+  await other.goto(base+'/privacy/settings');
+  const otherAnswers=other.getByRole('checkbox',{name:'Save my written answers'});
+  await otherAnswers.waitFor();
+  assert.equal(await otherAnswers.isChecked(),true);
+  await otherAnswers.uncheck();
+  await other.getByRole('status').filter({hasText:'Saving account preference'}).waitFor({state:'hidden'});
+  await page.reload();
+  await answers.waitFor();
+  assert.equal(await answers.isChecked(),false);
+  await second.close();
   await page.goto(base+'/account');
   await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await page.getByRole('heading',{name:'Sign in to your invited account'}).waitFor();

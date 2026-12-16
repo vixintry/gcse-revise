@@ -14,3 +14,8 @@ Read these files before working on this repository:
 - Update these guides whenever a new durable preference, workflow, parser requirement, important architectural decision or known limitation is established. Keep historical decisions distinguishable from verified current behaviour.
 
 A new chat must actually read these files to use them. Repository documentation is not automatically loaded into every ChatGPT conversation.
+
+## Public beta work
+- The cloud-hosting implementation lives on `feature/public-beta`, derived from `feature/revision-planner`. Read `docs/PUBLIC-BETA.md` before hosted work. Keep the personal project and its data separate from public testing.
+- Do not generate or publish public catalogue flashcards on the owner's behalf. The owner authors and audits those collections; implement the import/publishing infrastructure only. This does not change the established workflow for personal revision cards when explicitly requested.
+- Never open public registration, enable hosted external integrations, or claim production security/legal compliance before the release gates in the beta guide are verified.

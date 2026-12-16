@@ -13,3 +13,13 @@ export function setPatternTracking(enabled:boolean,storage:Pick<Storage,'setItem
 export function savedTypedAnswer(answer:string,keep:boolean):string|undefined{
   return keep?answer:undefined;
 }
+
+const ANSWERS_KEY='retain.optional-written-answers.v1';
+/** Persistent browser-profile choice; absence or inaccessible storage means off in hosted mode. */
+export function writtenAnswersEnabled(hosted=PUBLIC_MODE,storage?:Pick<Storage,'getItem'>):boolean{
+  if(!hosted)return true;
+  try{return (storage??localStorage).getItem(ANSWERS_KEY)==='on';}catch{return false;}
+}
+export function setWrittenAnswers(enabled:boolean,storage:Pick<Storage,'setItem'>=localStorage){
+  storage.setItem(ANSWERS_KEY,enabled?'on':'off');
+}

@@ -9,7 +9,7 @@ async function accessibility(page,label){
   // Test-only DevTools evaluation; production CSP stays enabled.
   await page.evaluate(axeSource);
   const result=await page.evaluate(async()=>await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
-  const issues=result.violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}));
+  const issues=result.violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>({target:n.target,contrast:n.any.filter(c=>c.id==='color-contrast').map(c=>c.data)}))}));
   assert.deepEqual(issues,[],label+' automated accessibility violations');
   console.log('Automated accessibility scan passed: '+label);
 }
@@ -101,8 +101,13 @@ try{
   assert.equal(await page.getByLabel('Frequency for future revision batches').inputValue(),'off');
   await accessibility(page,'privacy settings');
   await page.emulateMedia({colorScheme:'dark'});
+  await page.reload();
+  await answers.waitFor();
+  await page.mouse.move(0,0);
   await accessibility(page,'privacy settings dark theme');
   await page.emulateMedia({colorScheme:'light'});
+  await page.reload();
+  await answers.waitFor();
   await answers.click();
   // The controlled input changes only after the server confirms the preference.
   await page.waitForFunction(()=>document.querySelector('fieldset input[type=checkbox]')?.checked===true&&document.querySelector('fieldset')?.disabled===false);

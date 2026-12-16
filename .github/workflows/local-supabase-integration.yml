@@ -41,7 +41,7 @@ jobs:
             cp "$f" "supabase/migrations/2026121600${file}"
           done
           if [ -f supabase/config.toml ]; then
-            sed -i 's/^enable_signup = true/enable_signup = false/' supabase/config.toml
+            sed -i '0,/^enable_signup = true/s//enable_signup = false/' supabase/config.toml
           fi
           trap '"$cli" stop --no-backup >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
           # Do not print local development keys.

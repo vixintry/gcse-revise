@@ -160,6 +160,10 @@ export class SupabaseRemote implements Remote {
     throw new SyncError('rejected', msg);
   }
 
+  async submitSupport(kind: 'feedback'|'deletion', message: string): Promise<void> {
+    await this.request('/rest/v1/retain_support', {method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({kind,message})}, true);
+  }
+
   // ---------- data ----------
   async pull(table: SyncTable, since: string | null, offset: number, limit: number): Promise<RemoteRow[]> {
     const q = new URLSearchParams({ select: 'id,updated_at,deleted_at,data,server_updated_at', order: 'server_updated_at.asc,id.asc', limit: String(limit), offset: String(offset) });

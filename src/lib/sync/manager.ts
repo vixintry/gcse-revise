@@ -45,6 +45,7 @@ export class SyncManager {
   getSnapshot = (): SyncSnapshot => this.snap;
   private set(patch: Partial<SyncSnapshot>) { this.snap = { ...this.snap, ...patch }; this.listeners.forEach((l) => l()); }
 
+  get accountId() { return this.remote?.session()?.user.id; }
   get configured() { return this.remote !== null; }
 
   // ---- lifecycle ----

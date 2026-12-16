@@ -17,6 +17,7 @@ export default function AccountPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [backupConfirmed,setBackupConfirmed] = useState(false);
   const [targetHost,setTargetHost] = useState('');
+  const [clearConfirmation,setClearConfirmation]=useState('');
 
   if (!mgr) return <p className="muted">Loading…</p>;
 
@@ -108,6 +109,22 @@ export default function AccountPage() {
         </section>
       )}
 
+      {PUBLIC_MODE&&<section className="panel stack"><h2>Clear study data from this device</h2><p>Close other Retain tabs first. Sync and save a backup of anything you want to keep. This signs you out and asks the browser to remove this site's local data; it does not delete your cloud account or downloaded files. {snap.pending>0&&<strong>{snap.pending} local changes are waiting to sync and may be permanently lost from this device.</strong>}</p>
+      <form className="stack" method="post" action="/api/clear-device" onSubmit={e=>{
+        e.preventDefault();
+        if(busy||clearConfirmation!=='CLEAR')return;
+        const form=e.currentTarget;
+        setBusy(true);
+        // Sign out locally immediately and stop scheduled work before navigating.
+        void (async()=>{
+          try{
+            await Promise.race([mgr.signOut(),new Promise<void>(resolve=>setTimeout(resolve,1500))]);
+            mgr.stop();
+            form.submit();
+          }catch{setError('Could not sign out. Clear this site’s data in your browser settings instead.');setBusy(false);}
+        })();
+      }}><label htmlFor="clear-device-confirm">Type CLEAR to confirm</label><input id="clear-device-confirm" value={clearConfirmation} onChange={e=>setClearConfirmation(e.target.value)} autoComplete="off"/><button type="submit" className="btn danger" disabled={busy||clearConfirmation!=='CLEAR'}>Sign out and clear this device</button></form>
+      <p className="small muted">If your browser does not support automatic clearing, use its site-data settings. Keep your browser profile private.</p></section>}
       {PUBLIC_MODE&&!signedOut&&<AccountSecurity/>}
       <section className="panel stack">
         <h2>What is stored in the cloud</h2>

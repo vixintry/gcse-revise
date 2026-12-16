@@ -130,6 +130,15 @@ try{
   assert.equal(await page.getByRole('button',{name:'Download study backup'}).count(),0);
   assert.equal(await page.evaluate(()=>localStorage.getItem('retain.session')),null);
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('retain.session')),null);
+  // No GET or cross-origin POST may request browser storage deletion.
+  const getClear=await page.request.get(base+'/api/clear-device');
+  assert.equal(getClear.headers()['clear-site-data'],undefined);
+  const crossClear=await page.request.post(base+'/api/clear-device',{headers:{origin:'https://other.invalid'}});
+  assert.equal(crossClear.status(),403);
+  assert.equal(crossClear.headers()['clear-site-data'],undefined);
+  const sameClear=await page.request.post(base+'/api/clear-device',{headers:{origin:base}});
+  assert.equal(sameClear.status(),200);
+  assert.equal(sameClear.headers()['clear-site-data'],'"storage"');
   assert.deepEqual(errors,[]);
   console.log('Hosted browser smoke: signed-out routes, headers, keyboard navigation, synthetic sign-in, private settings and sign-out passed.');
   await context.close();

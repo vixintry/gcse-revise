@@ -27,7 +27,9 @@ export interface KV { getItem(k: string): string | null; setItem(k: string, v: s
 const SESSION_KEY = 'retain.session';
 
 export class SupabaseRemote implements Remote {
-  constructor(private cfg: { url: string; anonKey: string; storage: KV; fetch?: typeof fetch; now?: () => number }) {
+  private pinnedOwner?: string;
+  constructor(private cfg: { url: string; anonKey: string; storage: KV; fetch?: typeof fetch; now?: () => number; lockAccount?: boolean; ownerId?: string }) {
+    this.pinnedOwner = cfg.ownerId;
     this.cfg.url = cfg.url.replace(/\/+$/, '');
   }
 
@@ -38,10 +40,21 @@ export class SupabaseRemote implements Remote {
   session(): Session | null {
     try {
       const raw = this.cfg.storage.getItem(SESSION_KEY);
-      return raw ? (JSON.parse(raw) as Session) : null;
+      const session = raw ? (JSON.parse(raw) as Session) : null;
+      if (this.cfg.lockAccount && session) {
+        if (!session.user?.id || (this.pinnedOwner && this.pinnedOwner !== session.user.id)) return null;
+        this.pinnedOwner ??= session.user.id;
+      }
+      return session;
     } catch { return null; }
   }
-  private save(s: Session) { this.cfg.storage.setItem(SESSION_KEY, JSON.stringify(s)); }
+  private save(s: Session) {
+    if (this.cfg.lockAccount) {
+      if (this.pinnedOwner && this.pinnedOwner !== s.user.id) throw new SyncError('different_account', 'This browser profile belongs to a different Retain account. Use a separate browser profile.');
+      this.pinnedOwner = s.user.id;
+    }
+    this.cfg.storage.setItem(SESSION_KEY, JSON.stringify(s));
+  }
   private clear() { this.cfg.storage.removeItem(SESSION_KEY); }
 
   private toSession(d: any): Session {

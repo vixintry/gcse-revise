@@ -1,0 +1,10 @@
+import Link from 'next/link';
+
+export default function PrivacyPage(){
+  const contact=process.env.RETAIN_PRIVACY_CONTACT;
+  return <div className="stack"><div className="row between"><h1>Privacy and your study data</h1><Link href="/">Retain</Link></div>
+    <section className="panel stack"><h2>Private beta information</h2><p>Retain stores your flashcards, study history, optional typed answers, learning notes and revision plans in your browser. When signed in, these are synchronised to your account using Supabase. Your sign-in email and authentication are also handled by Supabase.</p><p>Use your own browser profile. Signing out hides the study interface in the hosted beta, but does not erase local browser data. Do not use a shared profile for sensitive information.</p></section>
+    <section className="panel stack"><h2>Optional external services</h2><p>AI and lesson integrations are disabled by default on the hosted beta. If enabled, requested prompts, cards, answers and relevant learning notes may be sent to a configured AI provider; Oak lesson searches may be sent to Oak National Academy. Do not enter personal or sensitive information into notes or AI prompts. AI suggestions may be wrong and do not automatically change grades.</p></section>
+    <section className="panel stack"><h2>Access, export and deletion</h2><p>Use the account backup page to download local study records. Sign in and synchronise first for the latest cloud records. You can submit a deletion request on the support page. The operator must process it; it does not automatically remove data. To remove local copies, clear site data on each device after exporting anything you wish to retain.</p><p>Contact: {contact||'The beta operator has not yet published a privacy contact. Public registration must remain closed.'}</p><Link href="/support">Feedback and account help</Link></section>
+    <p className="small muted">This is a beta data notice, not a completed public privacy policy. The operator must review retention, providers, lawful basis and contact arrangements before opening registration.</p></div>;
+}

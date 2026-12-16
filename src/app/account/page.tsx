@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { PUBLIC_MODE } from '@/lib/public-mode';
 import { RECOVERY_ENABLED } from '@/lib/account-recovery';
+import { AccountSecurity } from '@/components/AccountSecurity';
 import { useSync } from '@/components/SyncProvider';
 
 const when = (ts?: number) => (ts ? new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
@@ -101,6 +102,7 @@ export default function AccountPage() {
         </section>
       )}
 
+      {PUBLIC_MODE&&!signedOut&&<AccountSecurity/>}
       <section className="panel stack">
         <h2>What is stored in the cloud</h2>
         <p className="small muted">Your folders, library order, colours, decks, cards, review history (including typed responses only when you choose to save them in hosted mode, and the question/answer at the time of each new rating), optional hosted knowledge-gap patterns, learning notes, revision timetable, task completion and rescheduled dates, in a database designed to restrict learner access to their own records. Authorised operators may access records for necessary support and security. {PUBLIC_MODE?'External AI and lesson integrations are disabled during this private beta.':'The text you paste to generate cards is sent to your AI provider to make the cards, but is not stored by this app. AI requests are processed by the configured provider; server credentials are not exposed to the browser.'} You sign in with your password; it is handled by Supabase and never stored by this app.</p>

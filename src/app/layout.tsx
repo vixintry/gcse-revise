@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import './globals.css';
+import { PublicGate } from '@/components/PublicGate';
+import { PUBLIC_MODE } from '@/lib/public-mode';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { SyncBadge, SyncProvider } from '@/components/SyncProvider';
 
@@ -18,10 +20,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="nav">
           <div className="nav-in">
             <Link href="/" className="brand">Retain</Link>
-            <span className="row"><SyncBadge /><Link href="/plan" className="small">Plan</Link><Link href="/memory" className="small">Notes</Link><ThemeToggle /></span>
+            <span className="row"><SyncBadge />{PUBLIC_MODE&&<Link href="/catalog" className="small">Library</Link>}<Link href="/plan" className="small">Plan</Link><Link href="/memory" className="small">Notes</Link><ThemeToggle /></span>
           </div>
         </header>
-        <main className="wrap">{children}</main>
+        <main className="wrap"><PublicGate>{children}</PublicGate></main>
+        {PUBLIC_MODE&&<footer className="wrap small muted"><Link href="/privacy">Privacy and data</Link> · <Link href="/support">Feedback and account help</Link></footer>}
         </SyncProvider>
       </body>
     </html>

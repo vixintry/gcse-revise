@@ -104,3 +104,6 @@ Paste notes (or load a .txt/.md file) and choose the number of cards, difficulty
 ## Organising decks
 
 The library supports nested folders. Create a subject folder (for example, Physics), create topic folders inside it, and place decks inside any folder. Folders and decks can be renamed or moved; deleting a folder moves its contents to the parent rather than deleting cards. Starting revision from a folder includes due cards from its nested folders and decks. During a session, **Browse cards** opens a scrollable list: jump to an upcoming card, preview a completed/skipped card, or skip the current card without changing its schedule. Skips are session-only and can be undone.
+
+## Hosted beta
+The `feature/public-beta` branch contains initial hosted-mode infrastructure. Read [the beta setup and release checklist](docs/PUBLIC-BETA.md). The reviewed catalogue is deliberately empty; the owner authors and audits content. Hosted integrations are disabled by default and a public release is not yet approved. Existing local usage is unchanged unless the public flag is enabled.

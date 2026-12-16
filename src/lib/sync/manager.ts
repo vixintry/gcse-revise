@@ -148,6 +148,15 @@ export class SyncManager {
     await this.remote.submitSupport(kind,message);
   }
 
+  async revokeOtherSessions():Promise<void>{
+    if(!this.remote||!this.accountId)throw new Error('Sign in first.');
+    await this.remote.revokeOtherSessions();
+  }
+  async changePassword(current:string,next:string):Promise<{revoked:boolean}>{
+    if(!this.remote||!this.accountId)throw new Error('Sign in first.');
+    return this.remote.changePassword(current,next);
+  }
+
   // ---- account ----
   async signIn(email: string, password: string): Promise<void> {
     if (!this.remote) throw new SyncError('rejected', 'Cloud sync is not configured.');

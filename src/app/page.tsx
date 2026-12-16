@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { PUBLIC_MODE } from '@/lib/public-mode';
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDB } from '@/lib/db';
@@ -120,6 +121,7 @@ export default function Dashboard() {
       </section>
 
       <GapsPanel decks={decks} cards={cards} />
+      {PUBLIC_MODE&&cards.length===0&&<section className="panel stack"><h2>Start with your first topic</h2><p>Import a question-and-answer collection, create a deck manually, or browse the reviewed GCSE library. Your progress belongs to your account.</p><div className="row"><Link className="btn primary" href="/catalog">Browse GCSE library</Link><Link className="btn" href="/plan/create">Create revision plan</Link></div></section>}
 
       <section className="panel stack">
         <div className="row between"><h2>Library</h2><div className="row"><Link className="btn" href="/retention">Recall analytics</Link><Link className="btn" href="/history">Card history</Link></div></div>

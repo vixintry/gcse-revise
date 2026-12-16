@@ -142,6 +142,12 @@ export class SyncManager {
     await this.syncNow();
   }
 
+  async submitSupport(kind:'feedback'|'deletion', message:string):Promise<void> {
+    if (!this.remote || !this.accountId || this.snap.state==='different_account') throw new Error('Sign in first.');
+    await this.remote.verifiedUser();
+    await this.remote.submitSupport(kind,message);
+  }
+
   // ---- account ----
   async signIn(email: string, password: string): Promise<void> {
     if (!this.remote) throw new SyncError('rejected', 'Cloud sync is not configured.');

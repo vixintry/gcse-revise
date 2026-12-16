@@ -65,8 +65,9 @@ try{
   assert.equal(await answers.isChecked(),false);
   assert.equal(await patterns.isChecked(),false);
   assert.equal(await page.getByLabel('Frequency for future revision batches').inputValue(),'off');
-  await answers.check();
-  await page.getByRole('status').filter({hasText:'Saving account preference'}).waitFor({state:'hidden'});
+  await answers.click();
+  // The controlled input changes only after the server confirms the preference.
+  await page.waitForFunction(()=>document.querySelector('fieldset input[type=checkbox]')?.checked===true&&document.querySelector('fieldset')?.disabled===false);
   await page.reload();
   await answers.waitFor();
   assert.equal(await answers.isChecked(),true);
@@ -84,8 +85,8 @@ try{
   const otherAnswers=other.getByRole('checkbox',{name:'Save my written answers'});
   await otherAnswers.waitFor();
   assert.equal(await otherAnswers.isChecked(),true);
-  await otherAnswers.uncheck();
-  await other.getByRole('status').filter({hasText:'Saving account preference'}).waitFor({state:'hidden'});
+  await otherAnswers.click();
+  await other.waitForFunction(()=>document.querySelector('fieldset input[type=checkbox]')?.checked===false&&document.querySelector('fieldset')?.disabled===false);
   await page.reload();
   await answers.waitFor();
   assert.equal(await answers.isChecked(),false);

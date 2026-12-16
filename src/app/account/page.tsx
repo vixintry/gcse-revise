@@ -48,15 +48,21 @@ export default function AccountPage() {
           <h2>{PUBLIC_MODE?'Sign in to your invited account':'Sign in or create an account'}</h2>
           {PUBLIC_MODE&&<p className="small">Invite-only beta. Read <Link href="/privacy">privacy and data information</Link> first. Use a private browser profile; email confirmation may be required.</p>}
           <p className="muted small">Your cards and progress are saved to your account so they follow you to your phone or another computer. Everything on this device stays here and keeps working offline.</p>
-          <form className="stack" onSubmit={(e) => e.preventDefault()}>
+          <form className="stack" onSubmit={(e) => {
+            e.preventDefault();
+            if(busy||!email||password.length<8)return;
+            const entered=password;
+            setPassword('');
+            void run(()=>mgr.signIn(email,entered));
+          }}>
             <div><label htmlFor="em">Email</label><input id="em" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
             <div><label htmlFor="pw">Password (at least 8 characters)</label><input id="pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required /></div>
             {error && <div className="banner err" role="alert">{error}</div>}
             {notice && <div className="banner warn" role="status">{notice}</div>}
             <div className="row">
-              <button className="btn primary" type="submit" disabled={busy || !email || password.length < 8} onClick={() => run(() => mgr.signIn(email, password))}>{busy ? 'Working…' : 'Sign in'}</button>
+              <button className="btn primary" type="submit" disabled={busy || !email || password.length < 8}>{busy ? 'Working…' : 'Sign in'}</button>
               {!PUBLIC_MODE&&<button className="btn" type="button" disabled={busy || !email || password.length < 8}
-                onClick={() => run(async () => { const confirm = await mgr.signUp(email, password); if (confirm) setNotice('Account created. Check your email and click the confirmation link, then come back and press Sign in.'); })}>Create account</button>}
+                onClick={() => {const entered=password;setPassword('');void run(async () => { const confirm = await mgr.signUp(email, entered); if (confirm) setNotice('Account created. Check your email and click the confirmation link, then come back and press Sign in.'); });}}>Create account</button>}
             </div>
           </form>
           {PUBLIC_MODE&&<Link href={RECOVERY_ENABLED?'/account/recovery':'/privacy'}>Forgot password?</Link>}

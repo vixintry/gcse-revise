@@ -16,7 +16,7 @@ export interface SyncReport { pulled: number; pushed: number; deleted: number; a
  */
 export async function syncOnce(db: AppDB, remote: Remote, nowMs?: number, clock: Clock = systemClock): Promise<SyncReport> {
   const uid = await remote.userId();
-  await ensureAccount(db, uid);
+  await ensureAccount(db, uid, remote.requireEmptyUnbound === true);
   await learnClockOffset(db, remote, clock);
   let pulled = 0, pushed = 0;
   for (const t of SYNC_TABLES) pulled += await pullTable(db, remote, t);
@@ -52,16 +52,19 @@ export async function lastSyncAt(db: AppDB): Promise<number | undefined> {
 }
 
 /** First sync for this account on this device: everything already here needs uploading. A different account is refused. */
-async function ensureAccount(db: AppDB, uid: string): Promise<void> {
+async function ensureAccount(db: AppDB, uid: string, requireEmptyUnbound: boolean): Promise<void> {
   const current = (await db.meta.get('userId'))?.value as string | undefined;
   if (current && current !== uid) {
     throw new SyncError('different_account', 'This browser already holds data synced to a different account. Sign back in to that account, or clear this site\'s data to start fresh.');
   }
   if (current) return;
-  await db.transaction('rw', [...SYNC_TABLES.map(t => db.table(t)), db.meta], async () => {
+  await db.transaction('rw', [...SYNC_TABLES.map(t => db.table(t)), db.meta, db.tombstones], async () => {
     const bound = (await db.meta.get('userId'))?.value;
     if (bound && bound !== uid) throw new SyncError('different_account', 'This browser is already bound to another account.');
     if (bound === uid) return;
+    if (requireEmptyUnbound && ((await Promise.all(SYNC_TABLES.map(t => db.table(t).count()))).some(Boolean) || await db.tombstones.count())) {
+      throw new SyncError('different_account', 'This browser contains study records without a verified account owner. No records were uploaded. Use a fresh browser profile; keep the original data for recovery.');
+    }
     await db.cards.toCollection().modify((c: any) => { c.schedAt ??= c.fsrs?.last_review ? new Date(c.fsrs.last_review).getTime() : c.createdAt; });
     for (const t of SYNC_TABLES) await db.table(t).toCollection().modify({ dirty: 1 });
     await db.meta.put({ key: 'userId', value: uid });

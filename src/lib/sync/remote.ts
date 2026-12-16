@@ -16,6 +16,8 @@ export interface PushRow { id: string; updated_at: number; deleted_at: number | 
 
 /** What the sync engine needs from the cloud. The real one talks to Supabase; tests use an in-memory fake. */
 export interface Remote {
+  /** Hosted profiles must never silently adopt study data without a known owner. */
+  readonly requireEmptyUnbound?: boolean;
   userId(): Promise<string>;
   pull(table: SyncTable, since: string | null, offset: number, limit: number): Promise<RemoteRow[]>;
   push(table: SyncTable, rows: PushRow[], mode: 'merge' | 'ignore'): Promise<void>;
@@ -125,6 +127,8 @@ export class SupabaseRemote implements Remote {
   }
 
   async userId(): Promise<string> { return (await this.validSession()).user.id; }
+
+  get requireEmptyUnbound(): boolean { return this.cfg.lockAccount === true; }
 
   get projectHost(): string { return new URL(this.cfg.url).hostname; }
 

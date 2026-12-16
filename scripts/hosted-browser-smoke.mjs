@@ -13,6 +13,7 @@ try{
   await context.route('https://example.invalid/**',async route=>{
     const req=route.request();const url=new URL(req.url());
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+    if(url.pathname==='/auth/v1/token'&&req.postDataJSON()?.password==='synthetic-wrong')return route.fulfill({status:400,headers:cors,json:{message:'Invalid login credentials'}});
     if(url.pathname==='/auth/v1/token')return route.fulfill({status:200,headers:cors,json:{access_token:'synthetic-access',refresh_token:'synthetic-refresh',expires_in:3600,user:{id:'synthetic-a',email:'fixture@example.invalid'}}});
     if(url.pathname==='/auth/v1/logout')return route.fulfill({status:204,headers:cors});
     if(url.pathname==='/rest/v1/rpc/server_time')return route.fulfill({status:200,headers:cors,json:Date.now()});
@@ -39,10 +40,17 @@ try{
   await page.getByText('Approved public service terms are not available.',{exact:false}).waitFor();
   await page.goto(base+'/account');
   await page.getByLabel('Email',{exact:true}).fill('fixture@example.invalid');
-  await page.getByLabel('Password (at least 8 characters)').fill('synthetic-password');
+  const password=page.getByLabel('Password (at least 8 characters)');
+  await password.fill('synthetic-wrong');
+  await password.press('Enter');
+  await page.getByRole('alert').filter({hasText:'Invalid login credentials'}).waitFor();
+  assert.equal(await password.inputValue(),'');
+  await password.fill('synthetic-password');
   assert.equal(await page.getByRole('button',{name:'Create account',exact:true}).count(),0);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.getByRole('heading',{name:'Signed in as fixture@example.invalid'}).waitFor();
+  await page.goto(base+'/backup');
+  await page.getByRole('button',{name:'Download study backup'}).waitFor();
   await page.goto(base+'/privacy/settings');
   const answers=page.getByRole('checkbox',{name:'Save my written answers'});
   const patterns=page.getByRole('checkbox',{name:'Identify recurring difficulties'});

@@ -39,7 +39,7 @@ function HostedGate({children}:{children:React.ReactNode}) {
     return path==='/account'?children:<Welcome/>;
   }
   if(snap.state==='different_account'||(local.owner&&local.owner!==mgr.accountId)){
-    return <section className="panel stack"><h1>Different account</h1><p>This browser profile contains another account's study data. Retain will not show or transfer it. Sign out and use a separate browser profile.</p><button className="btn" onClick={()=>void mgr.signOut()}>Sign out</button></section>;
+    return <section className="panel stack"><h1>Different account</h1><p>{snap.state==='different_account'&&snap.message?snap.message:'This browser profile contains study data that is not verified as belonging to your account. Retain will not show or transfer it. Sign out and use a separate browser profile.'}</p><button className="btn" onClick={()=>void mgr.signOut()}>Sign out</button></section>;
   }
   if(local.owner!==mgr.accountId||!local.last){
     return <section className="panel stack"><h1>Preparing your library</h1><p>Complete the first cloud sync before opening your study data.</p>{snap.message&&<p role="alert">{snap.message}</p>}<div className="row"><button className="btn" disabled={snap.state==='syncing'} onClick={()=>void mgr.syncNow()}>Retry sync</button><button className="btn" onClick={()=>void mgr.signOut()}>Sign out</button></div></section>;

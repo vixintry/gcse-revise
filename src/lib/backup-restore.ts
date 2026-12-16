@@ -38,14 +38,17 @@ export function prepareBackup(raw:string){
 }
 
 /** Restore only to a newly signed-in, empty destination. Never import session, cursors, owner IDs or deletion queue. */
-export async function restoreBackup(db:AppDB,raw:string){
+export async function restoreBackup(db:AppDB,raw:string,guard?:{owner:string;isCurrent:()=>boolean}){
   const {rows,legacy}=prepareBackup(raw);
   const tables=SYNC_TABLES.map(t=>db.table(t));
   await db.transaction('rw',[...tables,db.meta,db.tombstones],async()=>{
-    if(!(await db.meta.get('userId'))?.value||!(await db.meta.get('lastSyncAt'))?.value)throw new Error('Sign into the new account and complete its first sync before restoring.');
+    const owner=(await db.meta.get('userId'))?.value;
+    if(guard&&(owner!==guard.owner||!guard.isCurrent()))throw new Error('Account changed. No backup was restored.');
+    if(!owner||!(await db.meta.get('lastSyncAt'))?.value)throw new Error('Sign into the new account and complete its first sync before restoring.');
     if((await Promise.all(tables.map(t=>t.count()))).some(Boolean)||await db.tombstones.count())throw new Error('Destination is not empty. No existing records were changed.');
     for(const {table,records} of rows)if(records.length)await db.table(table).bulkAdd(records);
     if(legacy)await replacePlan(db,legacy,true);
+    if(guard&&!guard.isCurrent())throw new Error('Account changed. No backup was restored.');
   });
   return rows.map(({table,records})=>({table,count:records.length}));
 }

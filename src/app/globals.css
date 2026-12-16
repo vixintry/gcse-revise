@@ -1,7 +1,7 @@
 :root {
   --bg: #f5f6f8; --surface: #ffffff; --ink: #15181e; --muted: #5d6676; --line: #e1e4ea;
   --accent: #3f4fd6; --accent-ink: #ffffff; --accent-soft: #e9ecff;
-  --again: #c93a2e; --hard: #a86f0c; --good: #1f8a5b; --easy: #2f6fb3;
+  --again: #b22e24; --hard: #865700; --good: #166b45; --easy: #245c9a;
   --warn-bg: #fff4dc; --warn-ink: #6b4700; --err-bg: #fde8e6; --err-ink: #8a1f16; --ai-bg: #eef1ff;
   --radius: 10px; --shadow: 0 1px 2px rgba(20, 24, 30, 0.06);
   --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

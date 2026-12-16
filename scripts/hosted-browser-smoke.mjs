@@ -1,8 +1,18 @@
 // Local production-build browser smoke test. Never connects to a live Supabase project.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {dirname,join} from 'node:path';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.RETAIN_PLAYWRIGHT_MODULE||'playwright');
+const axeSource=require(process.env.RETAIN_PLAYWRIGHT_MODULE?join(dirname(process.env.RETAIN_PLAYWRIGHT_MODULE),'axe-core'):'axe-core').source;
+async function accessibility(page,label){
+  // Test-only DevTools evaluation; production CSP stays enabled.
+  await page.evaluate(axeSource);
+  const result=await page.evaluate(async()=>await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}));
+  const issues=result.violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}));
+  assert.deepEqual(issues,[],label+' automated accessibility violations');
+  console.log('Automated accessibility scan passed: '+label);
+}
 const base='http://127.0.0.1:3000';
 const browser=await chromium.launch({headless:true});
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,content-type,prefer','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
@@ -56,11 +66,13 @@ try{
   assert.equal(await page.evaluate(()=>document.activeElement?.id),'main-content');
   await page.goto(base+'/privacy');
   await page.getByRole('heading',{name:'Privacy and your study data'}).waitFor();
+  await accessibility(page,'privacy notice');
   await page.goto(base+'/terms');
   await page.getByText('Approved public service terms are not available.',{exact:false}).waitFor();
   await page.goto(base+'/account');
   await page.getByLabel('Email',{exact:true}).fill('fixture@example.invalid');
   const password=page.getByLabel('Password (at least 8 characters)');
+  await accessibility(page,'sign-in');
   await password.fill('synthetic-wrong');
   await password.press('Enter');
   await page.getByRole('alert').filter({hasText:'Invalid login credentials'}).waitFor();
@@ -87,6 +99,10 @@ try{
   assert.equal(await answers.isChecked(),false);
   assert.equal(await patterns.isChecked(),false);
   assert.equal(await page.getByLabel('Frequency for future revision batches').inputValue(),'off');
+  await accessibility(page,'privacy settings');
+  await page.emulateMedia({colorScheme:'dark'});
+  await accessibility(page,'privacy settings dark theme');
+  await page.emulateMedia({colorScheme:'light'});
   await answers.click();
   // The controlled input changes only after the server confirms the preference.
   await page.waitForFunction(()=>document.querySelector('fieldset input[type=checkbox]')?.checked===true&&document.querySelector('fieldset')?.disabled===false);

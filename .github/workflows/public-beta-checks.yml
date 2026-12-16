@@ -32,7 +32,7 @@ jobs:
           RETAIN_STRICT_CSP: '1'
       - name: Install isolated browser test dependency
         run: |
-          npm install --prefix "$RUNNER_TEMP/retain-browser" --no-fund --no-audit --save-exact playwright@1.66.0
+          npm install --prefix "$RUNNER_TEMP/retain-browser" --no-fund --no-audit --save-exact playwright@1.66.0 axe-core@4.14.1
           npm audit --prefix "$RUNNER_TEMP/retain-browser" --audit-level=high
           node "$RUNNER_TEMP/retain-browser/node_modules/playwright/cli.js" install --with-deps chromium
       - name: Local production browser smoke test

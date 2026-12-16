@@ -28,6 +28,7 @@ const SESSION_KEY = 'retain.session';
 
 export class SupabaseRemote implements Remote {
   private pinnedOwner?: string;
+  private sessionEpoch = 0;
   constructor(private cfg: { url: string; anonKey: string; storage: KV; fetch?: typeof fetch; now?: () => number; lockAccount?: boolean; ownerId?: string }) {
     this.pinnedOwner = cfg.ownerId;
     this.cfg.url = cfg.url.replace(/\/+$/, '');
@@ -55,7 +56,7 @@ export class SupabaseRemote implements Remote {
     }
     this.cfg.storage.setItem(SESSION_KEY, JSON.stringify(s));
   }
-  private clear() { this.cfg.storage.removeItem(SESSION_KEY); }
+  private clear() { this.sessionEpoch++; this.cfg.storage.removeItem(SESSION_KEY); }
 
   private toSession(d: any): Session {
     if (!d?.access_token || !d?.refresh_token || !d?.user?.id) throw new SyncError('rejected', 'Unexpected response from the sign-in service.');
@@ -74,8 +75,11 @@ export class SupabaseRemote implements Remote {
   }
 
   async signIn(email: string, password: string): Promise<Session> {
+    const epoch = this.sessionEpoch;
+    const prior = this.cfg.storage.getItem(SESSION_KEY);
     const res = await this.request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) }, false);
     const s = this.toSession(await res.json().catch(() => null));
+    if (this.cfg.lockAccount && (epoch !== this.sessionEpoch || prior !== this.cfg.storage.getItem(SESSION_KEY))) throw new SyncError('auth_expired', 'Your login changed. Sign in again.');
     this.save(s);
     return s;
   }
@@ -83,7 +87,7 @@ export class SupabaseRemote implements Remote {
   async signOut(): Promise<void> {
     const s = this.session();
     this.clear(); // local sign-out always succeeds, even offline
-    if (s) await this.doFetch(`${this.cfg.url}/auth/v1/logout`, { method: 'POST', headers: { apikey: this.cfg.anonKey, Authorization: `Bearer ${s.access_token}` } }).catch(() => {});
+    if (s) await this.doFetch(`${this.cfg.url}/auth/v1/logout`, { method: 'POST', cache: 'no-store', redirect: 'error', headers: { apikey: this.cfg.anonKey, Authorization: `Bearer ${s.access_token}` } }).catch(() => {});
   }
 
   private async refresh(s: Session): Promise<Session> {
@@ -91,7 +95,12 @@ export class SupabaseRemote implements Remote {
     try {
       res = await this.request('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: s.refresh_token }) }, false);
     } catch (e) {
-      if (e instanceof SyncError && e.code === 'rejected') { this.clear(); throw new SyncError('auth_expired', 'Your login expired. Sign in again.'); }
+      if (e instanceof SyncError && e.code === 'rejected') {
+        const current = this.session();
+        if (this.cfg.lockAccount && current && current.user.id === s.user.id && current.refresh_token !== s.refresh_token) return current;
+        if (!this.cfg.lockAccount || current?.refresh_token === s.refresh_token) this.clear();
+        throw new SyncError('auth_expired', 'Your login expired. Sign in again.');
+      }
       throw e;
     }
     const next = this.toSession(await res.json().catch(() => null));
@@ -144,17 +153,23 @@ export class SupabaseRemote implements Remote {
   /** One request with consistent error mapping. `auth` adds the signed-in user's token and retries once after a refresh. */
   private async request(path: string, init: RequestInit, auth: boolean, retried = false): Promise<Response> {
     const headers: Record<string, string> = { apikey: this.cfg.anonKey, 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) };
-    if (auth) headers.Authorization = `Bearer ${(await this.validSession()).access_token}`;
+    const sentSession = auth ? await this.validSession() : undefined;
+    if (sentSession) headers.Authorization = `Bearer ${sentSession.access_token}`;
     let res: Response;
     try {
-      res = await this.doFetch(`${this.cfg.url}${path}`, { ...init, headers });
+      res = await this.doFetch(`${this.cfg.url}${path}`, { ...init, headers, cache: 'no-store', redirect: 'error' });
     } catch {
       throw new SyncError('offline', 'Could not reach the cloud. Your changes are saved on this device.', true);
     }
     if (res.ok) return res;
     if (res.status === 401 && auth) {
-      if (retried) { this.clear(); throw new SyncError('auth_expired', 'Your login expired. Sign in again.'); }
       const s = this.session();
+      if (this.cfg.lockAccount && (!s || s.user.id !== sentSession?.user.id)) throw new SyncError('auth_expired', 'Your login changed. Sign in again.');
+      if (retried) {
+        if (!this.cfg.lockAccount || s?.access_token === sentSession?.access_token) this.clear();
+        throw new SyncError('auth_expired', 'Your login expired. Sign in again.');
+      }
+      if (this.cfg.lockAccount && s?.access_token !== sentSession?.access_token) return this.request(path, init, auth, true);
       if (s) await this.refresh(s);
       return this.request(path, init, auth, true);
     }

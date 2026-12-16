@@ -12,7 +12,7 @@ function Welcome() {
       <span className="badge">Invite-only beta</span>
       <h1>Revision that remembers how you learn.</h1>
       <p>Retain combines active recall, spaced repetition and a personal revision planner. Build your own flashcards, revise at your pace and see which topics need attention.</p>
-      <div className="row"><Link className="btn primary" href="/account">Sign in or create an account</Link><Link href="/privacy">Privacy and data</Link></div>
+      <div className="row"><Link className="btn primary" href="/account">Sign in to your invited account</Link><Link href="/privacy">Privacy and data</Link></div>
       <p className="small muted">Use your own browser profile. The beta is not a guarantee of exam results; AI features may be unavailable.</p>
     </section>
     <div className="grid cols-2">

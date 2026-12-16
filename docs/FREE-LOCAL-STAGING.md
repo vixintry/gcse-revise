@@ -7,3 +7,5 @@ Run only on a disposable local Docker/Supabase CLI stack; never link this workin
 4. Run `supabase stop` for the disposable project. A passing run is still not a hosted SMTP, recovery, backup, JWT lifetime or deployment audit.
 
 The existing PGlite and Chromium CI remains the automated gate. The assistant container does not currently have Docker/CLI or network access to clone the repo, so do not claim this integration script has been executed unless there is actual output. The two Free cloud projects are preserved. Supabase's leaked-password protection and cloud branching are paid plan features (https://supabase.com/pricing).
+
+A disposable GitHub Actions workflow now uses a pinned CLI in a fresh temporary directory, copies numbered migrations into timestamp-style names, starts a loopback stack and runs the harness. It triggers on changes to its own workflow or harness only, or manually; no hosted credentials or paid Supabase plan. It uses standard runner minutes under the repository's existing allowance, not a new subscription. Inspect its actual result before claiming real integration verification.

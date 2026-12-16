@@ -79,6 +79,7 @@ export default function AccountPage() {
             <button className="btn" disabled={busy} onClick={() => { if (snap.pending === 0 || confirm(`${snap.pending} changes are not in the cloud yet. They stay on this device, but will not reach your other devices until you sign in again. Sign out anyway?`)) run(() => mgr.signOut()); }}>Sign out</button>
           </div>
           <p className="small muted">Signing out keeps your data on this device. {PUBLIC_MODE&&<>On a shared computer use a separate browser profile; <Link href="/support">account help and deletion requests</Link>.</>}</p>
+          {PUBLIC_MODE&&<details className="stack"><summary>Remove study data from this browser</summary><p>To remove the local copy without deleting your cloud account: sync first, verify that there are no pending changes, download a private study backup if wanted, then sign out. Close other Retain tabs and use your browser’s site-data settings to clear Retain’s data. This removes the offline copy on this browser only. Do not clear data with unsynced work unless you intend to lose those changes.</p></details>}
           <p className="small muted">Connected project: <code>{mgr.projectHost}</code></p>
           {!PUBLIC_MODE && snap.state === 'different_account' && (
             <div className="stack">
@@ -99,7 +100,7 @@ export default function AccountPage() {
 
       <section className="panel stack">
         <h2>What is stored in the cloud</h2>
-        <p className="small muted">Your folders, library order, colours, decks, cards, review history (including optional typed responses and the question/answer at the time of each new rating), knowledge-gap patterns, learning notes, revision timetable, task completion and rescheduled dates, in a database that only your account can read. {PUBLIC_MODE?'External AI and lesson integrations are disabled during this private beta.':'The text you paste to generate cards is sent to your AI provider to make the cards, but is not stored by this app. AI requests are processed by the configured provider; server credentials are not exposed to the browser.'} You sign in with your password; it is handled by Supabase and never stored by this app.</p>
+        <p className="small muted">Your folders, library order, colours, decks, cards, review history (including typed responses only when you choose to save them in hosted mode, and the question/answer at the time of each new rating), optional hosted knowledge-gap patterns, learning notes, revision timetable, task completion and rescheduled dates, in a database designed to restrict learner access to their own records. Authorised operators may access records for necessary support and security. {PUBLIC_MODE?'External AI and lesson integrations are disabled during this private beta.':'The text you paste to generate cards is sent to your AI provider to make the cards, but is not stored by this app. AI requests are processed by the configured provider; server credentials are not exposed to the browser.'} You sign in with your password; it is handled by Supabase and never stored by this app.</p>
       </section>
     </div>
   );

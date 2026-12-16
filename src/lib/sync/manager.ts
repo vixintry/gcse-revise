@@ -168,8 +168,9 @@ export class SyncManager {
   /** Signs out. Data stays on this device; it just stops syncing. */
   async signOut(): Promise<void> {
     if (!this.remote) return;
-    await this.remote.signOut();
+    const logout = this.remote.signOut();
     if (this.retryTimer) { this.timers.clearTimeout(this.retryTimer); this.retryTimer = null; }
     this.set({ state: 'signed_out', email: undefined, message: undefined });
+    await logout;
   }
 }

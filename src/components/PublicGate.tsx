@@ -30,7 +30,7 @@ function HostedGate({children}:{children:React.ReactNode}) {
   const path=usePathname();
   const {mgr,snap}=useSync();
   const local=useLiveQuery(async()=>({owner:(await getDB().meta.get('userId'))?.value,last:(await getDB().meta.get('lastSyncAt'))?.value}),[]);
-  if(path==='/privacy')return children;
+  if(path==='/privacy'||path==='/account/recovery')return children;
   if(!mgr||!local)return <section className="panel"><h1>Opening Retain</h1><p>Checking local storage. If this does not load, enable browser storage and reload.</p></section>;
   if(!mgr.configured)return <section className="panel"><h1>Beta unavailable</h1><p>Cloud setup is not complete.</p></section>;
   if(snap.state==='signed_out'||snap.state==='auth_expired'||!mgr.accountId){

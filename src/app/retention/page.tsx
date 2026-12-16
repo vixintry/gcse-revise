@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect,useMemo,useState } from 'react';
+import { PUBLIC_MODE } from '@/lib/public-mode';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDB } from '@/lib/db';
 import { retentionReport, readRecallSetting, saveRecallSetting, type RecallSetting } from '@/lib/scheduler/adaptive-recall';
@@ -20,7 +21,7 @@ export default function RetentionPage(){
   return <div className="stack">
     <div className="row between"><h1>Recall analytics</h1><div className="row"><Link href="/history">Card history</Link><Link href="/">Dashboard</Link></div></div>
     <section className="panel stack"><h2>Adaptive recall checks</h2><p>Occasional extra cards from your earlier revision. Only previously rated, not-yet-due cards that have rested for at least 24 hours qualify. Normal reviews are never displaced. This extra personalisation is optional; choose Off at any time. Ordinary scheduling and existing study history remain.</p>
-      <label>Frequency (this browser; next session)<select value={setting} onChange={e=>{const v=e.target.value as RecallSetting;try{saveRecallSetting(v);setSetting(v);setError('');}catch{setError('Could not save preference on this browser.');}}}><option value="adaptive">Adaptive — one per 25–35 regular cards, max 3</option><option value="rare">Rare — one per 35 regular cards, max 3</option><option value="off">Off</option></select></label>
+      {PUBLIC_MODE?<p className="small muted">Current frequency: {setting}. <Link href="/privacy/settings">Manage privacy settings</Link>.</p>:<label>Frequency (this browser; next session)<select value={setting} onChange={e=>{const v=e.target.value as RecallSetting;try{saveRecallSetting(v);setSetting(v);setError('');}catch{setError('Could not save preference on this browser.');}}}><option value="adaptive">Adaptive — one per 25–35 regular cards, max 3</option><option value="rare">Rare — one per 35 regular cards, max 3</option><option value="off">Off</option></select></label>}
       {error&&<p role="alert">{error}</p>}
       <p>{checks.length} rated checks · {weak} Again/Hard · {pct(checks.length-weak,checks.length)} Good/Easy</p>
       <p className="small muted">Frequency reduces when at least eight recent checks show strong retention. Successful early checks leave the due date alone; weak checks update scheduling. AI rewording is optional and sends the card to your configured provider only when requested.</p>

@@ -162,7 +162,7 @@ export class SupabaseRemote implements Remote {
     const msg: string = body?.message ?? body?.msg ?? body?.error_description ?? body?.error ?? `Request failed (${res.status})`;
     if (res.status === 429) throw new SyncError('rate_limited', 'The cloud is rate limiting requests. Retrying shortly.', true);
     if (res.status >= 500) throw new SyncError('server', 'The cloud had a problem. Retrying shortly.', true);
-    if (path.startsWith('/rest/') && (res.status === 404 || body?.code === 'PGRST205' || body?.code === '42P01')) throw new SyncError('setup_needed', `Cloud setup error: ${new URL(this.cfg.url).hostname} · ${path.split('?')[0]} · HTTP ${res.status}${typeof body?.code === 'string' && /^[A-Z0-9_]{1,20}$/.test(body.code) ? ` (${body.code})` : ''}. Check that this is your intended project and that the endpoint is available to authenticated users.`);
+    if (path.startsWith('/rest/') && (res.status === 404 || body?.code === 'PGRST205' || body?.code === '42P01')) throw new SyncError('setup_needed', `Cloud setup error: ${new URL(this.cfg.url).hostname} · ${path.split('?')[0]} · HTTP ${res.status}${typeof body?.code === 'string' && /^[A-Z0-9_]{1,20}$/.test(body.code) ? ` (${body.code})` : ''}. Check that this is your intended project, that the SQL migrations were applied, and that the endpoint is available to authenticated users.`);
     throw new SyncError('rejected', msg);
   }
 

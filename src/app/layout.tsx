@@ -24,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         <main className="wrap"><PublicGate>{children}</PublicGate></main>
-        {PUBLIC_MODE&&<footer className="wrap small muted"><Link href="/privacy">Privacy and data</Link> · <Link href="/support">Feedback and account help</Link></footer>}
+        {PUBLIC_MODE&&<footer className="wrap small muted"><Link href="/privacy">Privacy and data</Link> · <Link href="/terms">Service terms</Link> · <Link href="/support">Feedback and account help</Link></footer>}
         </SyncProvider>
       </body>
     </html>

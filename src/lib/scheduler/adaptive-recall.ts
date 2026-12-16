@@ -1,3 +1,4 @@
+import { PUBLIC_MODE } from '../public-mode';
 import type { CardRec, Deck, ReviewRec } from '../db';
 import { groupCardReviews } from '../review-history';
 import { retrievability, State } from './fsrs';
@@ -18,7 +19,8 @@ export function personalWeights(reviews: ReviewRec[], now: Date): number[] {
 export type RecallSetting = 'off' | 'rare' | 'adaptive';
 const KEY = 'retain.recall-checks';
 export function readRecallSetting(): RecallSetting {
-  try { const v=localStorage.getItem(KEY); return v==='off'||v==='rare'?v:'adaptive'; } catch { return 'adaptive'; }
+  const fallback = PUBLIC_MODE ? 'off' : 'adaptive';
+  try { const v=localStorage.getItem(KEY); return v==='off'||v==='rare'||v==='adaptive'?v:fallback; } catch { return fallback; }
 }
 export function saveRecallSetting(v: RecallSetting) { localStorage.setItem(KEY,v); }
 const clamp=(n:number)=>Math.min(1,Math.max(0,n));

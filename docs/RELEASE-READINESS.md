@@ -43,3 +43,29 @@ Inventory IndexedDB study records and sync metadata, session storage in localSto
 - Consumer Rights Act 2015: https://www.legislation.gov.uk/ukpga/2015/15/body
 
 See SECURITY-PRIVACY-REVIEW.md and OPERATOR-PRIVACY-RUNBOOK.md for the implementation and operational details. Public release decision: NOT APPROVED. Do not remove deployment protection, open registrations, enable external integrations, or deploy draft terms.
+
+## Additional evidence from the final engineering pass
+- Local database regression tests now cover cross-owner write and delete isolation across all seven study tables and synthetic account deletion cascading through study records, support and terms receipts. This is a disposable PGlite database, not a live Supabase verification. Provider logs/backups, local copies and quota buckets are separate.
+- The in-memory request limiter now has a bounded key count and expires old entries without evicting active quota buckets. Durable hosted quotas remain separate.
+- Accessibility additions: keyboard skip link, labelled navigation landmark, checkbox sizing, responsive grid and reduced-motion rules. These are improvements, not a WCAG conformance claim.
+- Optional RETAIN_RESOURCE_CSP=1 adds a hosted report-only resource policy without an external reporting endpoint. It does not enforce the report-only restrictions or remove inline scripts. A strict nonce policy and deployed compatibility verification remain outstanding.
+- The CI browser smoke test uses a local production build, an exact Playwright version installed separately from application dependencies, and synthetic browser-intercepted auth/data responses. No actual provider tokens or student records are used. It checks signed-out routes, security headers, keyboard navigation, mock sign-in, privacy settings and sign-out. Confirm the exact workflow result before relying on it. It cannot replace live provider tests or full accessibility review.
+
+## Children's Code standards: evidence mapping (not approval)
+Apply high-privacy defaults to all learners, rather than collecting dates of birth simply to segment the interface. The following mapping identifies implemented safeguards and missing evidence for each ICO standard:
+1. Best interests: ordinary revision works without optional learning inference; assess educational benefit and impact with children and appropriate adults.
+2. DPIA: draft risks exist; assign a controller, evaluate likelihood and severity, consult as appropriate, document remaining risk and approval.
+3. Age-appropriate application: high-privacy defaults apply across the hosted service; assess age/contract eligibility and any consent-specific age verification before launch.
+4. Transparency: plain-language beta information and controls exist; approve actual identity, lawful bases, transfers, retention and accessible just-in-time explanations.
+5. Detrimental use of data: no advertising, public rankings or sharing features in beta; assess actual data uses, content and incentives.
+6. Policies and community standards: versioned terms mechanism exists; approve and enforce the actual terms and support procedure.
+7. Defaults: optional written-answer history, pattern detection and extra recall start off; assess remembered settings and provide appropriate session-only or permanent choices.
+8. Data minimisation: limited account details, optional answers and narrower exports; justify snapshots, free text, logs and retention.
+9. Data sharing: no public learner profile or sharing; verify hosting processors, international transfers and access controls.
+10. Geolocation: browser geolocation permission disabled; assess any IP-derived location in provider logs.
+11. Parental controls: no parental monitoring feature; document applicability and any future changes.
+12. Profiling: optional learning inference starts off; evaluate core scheduling and all dashboard metrics for necessity, risks and appropriate controls.
+13. Nudge techniques: no required opt-in for ordinary study; test user interface to ensure it does not steer learners toward weaker privacy.
+14. Connected toys/devices: no such functionality; reassess if added.
+15. Online tools: data export, privacy settings, rights/complaint requests and deletion requests exist; verify actual operator response, access and erasure.
+Reference: ICO Children's Code standards and guidance on children's higher protection matters under the Data (Use and Access) Act 2025, https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/code-standards/ and https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/accountability-and-governance/guide-to-accountability-and-governance/data-protection-by-design-and-by-default/ (checked 16 December 2026).

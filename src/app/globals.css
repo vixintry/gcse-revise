@@ -215,3 +215,9 @@ html[data-theme='dark'] { color-scheme: dark; }
   .library-row .library-name { flex-basis: calc(100% - 2rem); }
   .library-menu-panel { width: min(260px, 78vw); }
 }
+
+/* Hosted landing page and narrow-screen navigation. */
+.retain-hero { padding: clamp(1.2rem,5vw,3.2rem); background: linear-gradient(140deg,var(--surface),var(--accent-soft)); }
+.retain-hero h1 { font-size: clamp(2rem,5vw,3.4rem); max-width: 20ch; line-height:1.12; }
+.retain-hero p { max-width:65ch; }
+@media(max-width:550px){ .nav-in { gap:.5rem; flex-wrap:wrap; } .nav-in>.row { gap:.35rem; } .cols-2 { grid-template-columns:minmax(0,1fr); } }

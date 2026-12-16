@@ -19,3 +19,5 @@ A new chat must actually read these files to use them. Repository documentation 
 - The cloud-hosting implementation lives on `feature/public-beta`, derived from `feature/revision-planner`. Read `docs/PUBLIC-BETA.md` before hosted work. Keep the personal project and its data separate from public testing.
 - Do not generate or publish public catalogue flashcards on the owner's behalf. The owner authors and audits those collections; implement the import/publishing infrastructure only. This does not change the established workflow for personal revision cards when explicitly requested.
 - Never open public registration, enable hosted external integrations, or claim production security/legal compliance before the release gates in the beta guide are verified.
+
+- Read [security and UK privacy review](docs/SECURITY-PRIVACY-REVIEW.md) for the risk assessment, release blockers and synthetic regression test process. Do not assume local tests establish live or legal compliance.

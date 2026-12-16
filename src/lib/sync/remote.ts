@@ -95,6 +95,12 @@ export class SupabaseRemote implements Remote {
       throw e;
     }
     const next = this.toSession(await res.json().catch(() => null));
+    if (this.cfg.lockAccount && this.session()?.refresh_token !== s.refresh_token) {
+      // Never resurrect a session after sign-out or overwrite a newer refresh in another tab.
+      const current=this.session();
+      if(current&&current.user.id===s.user.id)return current;
+      throw new SyncError('auth_expired','Your login changed. Sign in again.');
+    }
     this.save(next);
     return next;
   }

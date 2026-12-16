@@ -24,7 +24,7 @@ A new chat must actually read these files to use them. Repository documentation 
 
 - Read [security and UK privacy review](docs/SECURITY-PRIVACY-REVIEW.md) for the risk assessment, release blockers and synthetic regression test process. Do not assume local tests establish live or legal compliance.
 
-- Read [release readiness](docs/RELEASE-READINESS.md) and [operator runbook](docs/OPERATOR-PRIVACY-RUNBOOK.md). Latest verified engineering baseline: 350/350 tests, 38 suites, types/build/audit and local Chromium smoke passed (Actions run 49915410531); no live/legal certification. Migrations 0008/0009 not applied live. Keep signup, external integrations, recovery and draft terms disabled until their release gates pass.
+- Read [release readiness](docs/RELEASE-READINESS.md) and [operator runbook](docs/OPERATOR-PRIVACY-RUNBOOK.md). See the latest CI evidence in the evening handoff, not the older 350-test baseline. Migrations 0008/0009/0010 not applied live; no live/legal certification. Keep signup, external integrations, recovery and draft terms disabled until their release gates pass.
 - Group development into meaningful batches and minimise repeat prompts; never confuse one-time terms acceptance with optional data consent. Keep preferences independently selectable and revocable. Preserve private beta and personal data. Do not claim asynchronous work or certify publication without evidence.
 
 - Evening follow-up: see the last section of the 16 December handoff for the hosted first-sync ownership and backup transaction guards. Verify the new head's CI rather than assuming it passed; all release gates remain in force.

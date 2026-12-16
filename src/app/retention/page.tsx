@@ -8,7 +8,7 @@ export default function RetentionPage(){
   const cards=useLiveQuery(()=>getDB().cards.toArray(),[]);
   const decks=useLiveQuery(()=>getDB().decks.toArray(),[]);
   const reviews=useLiveQuery(()=>getDB().reviews.toArray(),[]);
-  const [setting,setSetting]=useState<RecallSetting>('adaptive');
+  const [setting,setSetting]=useState<RecallSetting>('off');
   const [error,setError]=useState('');
   useEffect(()=>setSetting(readRecallSetting()),[]);
   const report=useMemo(()=>retentionReport(cards??[],reviews??[],new Date()),[cards,reviews]);
@@ -19,7 +19,7 @@ export default function RetentionPage(){
   const pct=(n:number,d:number)=>d?Math.round(100*n/d)+'%':'Not enough evidence';
   return <div className="stack">
     <div className="row between"><h1>Recall analytics</h1><div className="row"><Link href="/history">Card history</Link><Link href="/">Dashboard</Link></div></div>
-    <section className="panel stack"><h2>Adaptive recall checks</h2><p>Occasional extra cards from your earlier revision. Only previously rated, not-yet-due cards that have rested for at least 24 hours qualify. Normal reviews are never displaced.</p>
+    <section className="panel stack"><h2>Adaptive recall checks</h2><p>Occasional extra cards from your earlier revision. Only previously rated, not-yet-due cards that have rested for at least 24 hours qualify. Normal reviews are never displaced. This extra personalisation is optional; choose Off at any time. Ordinary scheduling and existing study history remain.</p>
       <label>Frequency (this browser; next session)<select value={setting} onChange={e=>{const v=e.target.value as RecallSetting;try{saveRecallSetting(v);setSetting(v);setError('');}catch{setError('Could not save preference on this browser.');}}}><option value="adaptive">Adaptive — one per 25–35 regular cards, max 3</option><option value="rare">Rare — one per 35 regular cards, max 3</option><option value="off">Off</option></select></label>
       {error&&<p role="alert">{error}</p>}
       <p>{checks.length} rated checks · {weak} Again/Hard · {pct(checks.length-weak,checks.length)} Good/Easy</p>

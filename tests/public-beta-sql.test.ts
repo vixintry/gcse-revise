@@ -97,3 +97,28 @@ describe('versioned service terms evidence',()=>{
     expect((await as('authenticated',()=>db.query('select version from public.retain_terms_acceptances'),A)).rows).toHaveLength(2);
   });
 });
+
+describe('study record write isolation and erasure in a disposable database',()=>{
+  for(const table of ['cards','decks','folders','reviews','memories','misconceptions','planner_records']){
+    it('prevents another learner changing or removing '+table+' rows',async()=>{
+      await as('authenticated',()=>db.exec(`update public.${table} set data='{"test":"changed"}',updated_at=101 where id='privacy-fixture'`),B);
+      await as('authenticated',()=>db.exec(`delete from public.${table} where id='privacy-fixture'`),B);
+      const rows=(await as('authenticated',()=>db.query(`select data from public.${table} where id='privacy-fixture'`),A)).rows;
+      expect(rows).toEqual([{data:{}}]);
+      await expect(as('authenticated',()=>db.exec(`insert into public.${table}(user_id,id,updated_at,data) values('${A}','synthetic-forged-owner',100,'{}')`),B)).rejects.toThrow();
+    });
+  }
+  it('cascades a disposable auth-account deletion to all study data, support and terms receipts',async()=>{
+    const C='cccccccc-0000-0000-0000-000000000003';
+    await db.exec(`insert into auth.users values ('${C}')`);
+    const tables=['cards','decks','folders','reviews','memories','misconceptions','planner_records'];
+    for(const table of tables)await as('authenticated',()=>db.exec(`insert into public.${table}(id,updated_at,data) values('erasure-fixture',100,'{}')`),C);
+    await as('authenticated',()=>db.exec("insert into public.retain_support(kind,message) values('deletion','synthetic test')"),C);
+    await as('authenticated',()=>db.exec("insert into public.retain_terms_acceptances(version) values('test-v2')"),C);
+    await db.exec(`delete from auth.users where id='${C}'`);
+    for(const table of [...tables,'retain_support','retain_terms_acceptances']){
+      expect((await db.query(`select user_id from public.${table} where user_id='${C}'`)).rows).toHaveLength(0);
+    }
+    expect((await db.query(`select id from public.cards where user_id='${A}' and id='privacy-fixture'`)).rows).toHaveLength(1);
+  });
+});

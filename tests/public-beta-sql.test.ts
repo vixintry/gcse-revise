@@ -16,6 +16,7 @@ beforeAll(async()=>{
   for(const name of ['0001_cloud_sync.sql','0002_server_time.sql','0003_nested_folders.sql','0005_planner_sync.sql']) await db.exec(sql(name));
   await db.exec(sql('0006_public_beta.sql'));
   await db.exec(sql('0007_beta_support.sql'));
+  await db.exec(sql('0008_support_lifecycle.sql'));
 },60000);
 afterAll(async()=>{await db?.close();});
 async function as<T>(role:string,fn:()=>Promise<T>,uid=A){
@@ -45,5 +46,24 @@ describe('beta database security',()=>{
     await as('authenticated',()=>db.exec("insert into public.retain_support(kind,message) values('feedback','test')"));
     expect((await as('authenticated',()=>db.query('select * from public.retain_support'),B)).rows).toHaveLength(0);
     await expect(as('authenticated',()=>db.exec(`insert into public.retain_support(user_id,kind,message) values('${B}','deletion','test')`))).rejects.toThrow();
+  });
+});
+
+describe('privacy request lifecycle',()=>{
+  it('accepts separate rights and complaint requests and stamps receipts on the server',async()=>{
+    await as('authenticated',()=>db.exec("insert into public.retain_support(kind,message) values('privacy_rights','synthetic rights request'),('privacy_complaint','synthetic complaint')"),B);
+    const rows=(await as('authenticated',()=>db.query<{status:string;acknowledged_at:string|null}>("select status,acknowledged_at from public.retain_support where kind in ('privacy_rights','privacy_complaint')"),B)).rows;
+    expect(rows).toHaveLength(2);expect(rows.every(x=>x.status==='received'&&x.acknowledged_at===null)).toBe(true);
+    expect((await as('authenticated',()=>db.query("select kind from public.retain_support where kind='privacy_complaint'"),A)).rows).toHaveLength(0);
+  });
+  it('does not allow learners to set or alter operator-only status',async()=>{
+    await expect(as('authenticated',()=>db.exec("insert into public.retain_support(kind,message,status) values('deletion','synthetic','closed')"),B)).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("update public.retain_support set status='closed'"),B)).rejects.toThrow();
+    await expect(as('authenticated',()=>db.exec("delete from public.retain_support"),B)).rejects.toThrow();
+  });
+  it('rejects invalid lifecycle timestamps and supports an operator acknowledgment',async()=>{
+    await expect(db.exec("update public.retain_support set status='closed' where kind='privacy_complaint'")).rejects.toThrow();
+    await db.exec("update public.retain_support set status='acknowledged',acknowledged_at=now() where kind='privacy_complaint'");
+    expect((await as('authenticated',()=>db.query<{status:string}>("select status from public.retain_support where kind='privacy_complaint'"),B)).rows[0].status).toBe('acknowledged');
   });
 });

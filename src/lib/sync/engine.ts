@@ -59,6 +59,9 @@ async function ensureAccount(db: AppDB, uid: string): Promise<void> {
   }
   if (current) return;
   await db.transaction('rw', [...SYNC_TABLES.map(t => db.table(t)), db.meta], async () => {
+    const bound = (await db.meta.get('userId'))?.value;
+    if (bound && bound !== uid) throw new SyncError('different_account', 'This browser is already bound to another account.');
+    if (bound === uid) return;
     await db.cards.toCollection().modify((c: any) => { c.schedAt ??= c.fsrs?.last_review ? new Date(c.fsrs.last_review).getTime() : c.createdAt; });
     for (const t of SYNC_TABLES) await db.table(t).toCollection().modify({ dirty: 1 });
     await db.meta.put({ key: 'userId', value: uid });

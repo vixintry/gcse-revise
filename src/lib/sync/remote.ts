@@ -22,6 +22,8 @@ export interface Remote {
   clockOffsetMs?(): Promise<number>;
 }
 
+export type SupportKind='feedback'|'deletion'|'privacy_rights'|'privacy_complaint';
+export interface SupportReceipt {kind:SupportKind;request_day:string;created_at:string;status:'received'|'acknowledged'|'closed';acknowledged_at:string|null;resolved_at:string|null}
 export interface Session { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email?: string } }
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
@@ -195,8 +197,15 @@ export class SupabaseRemote implements Remote {
     try{await this.revokeOtherSessions();return {revoked:true};}catch{return {revoked:false};}
   }
 
-  async submitSupport(kind: 'feedback'|'deletion', message: string): Promise<void> {
+  async submitSupport(kind: SupportKind, message: string): Promise<void> {
     await this.request('/rest/v1/retain_support', {method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({kind,message})}, true);
+  }
+
+  async supportReceipts():Promise<SupportReceipt[]>{
+    const res=await this.request('/rest/v1/retain_support?select=kind,request_day,created_at,status,acknowledged_at,resolved_at&order=created_at.desc&limit=50',{method:'GET'},true);
+    const rows:unknown=await res.json();
+    if(!Array.isArray(rows))throw new Error('Could not load request receipts.');
+    return rows as SupportReceipt[];
   }
 
   // ---------- data ----------

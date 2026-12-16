@@ -41,7 +41,7 @@ describe('hosted authentication safety using synthetic sessions',()=>{
   });
 });
 
-import { patternTrackingEnabled, savedTypedAnswer, setPatternTracking } from '@/lib/study-privacy';
+import { patternTrackingEnabled, savedTypedAnswer, setPatternTracking, writtenAnswersEnabled, setWrittenAnswers } from '@/lib/study-privacy';
 describe('optional study privacy controls',()=>{
   it('does not enable hosted pattern tracking by default or on storage failure',()=>{
     expect(patternTrackingEnabled(true,{getItem:()=>null})).toBe(false);
@@ -57,5 +57,21 @@ describe('optional study privacy controls',()=>{
   it('does not keep written answers without the per-run choice',()=>{
     expect(savedTypedAnswer('synthetic answer',false)).toBeUndefined();
     expect(savedTypedAnswer('synthetic answer',true)).toBe('synthetic answer');
+  });
+});
+
+describe('remembered written-answer choices',()=>{
+  it('defaults off on hosted mode, including inaccessible storage; local remains unchanged',()=>{
+    expect(writtenAnswersEnabled(true,{getItem:()=>null})).toBe(false);
+    expect(writtenAnswersEnabled(true,{getItem:()=>{throw new Error('blocked')}})).toBe(false);
+    expect(writtenAnswersEnabled(false)).toBe(true);
+  });
+  it('remembers the choice independently of pattern analysis and supports withdrawal',()=>{
+    const values=new Map<string,string>();const storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);}};
+    setWrittenAnswers(true,storage);
+    expect(writtenAnswersEnabled(true,storage)).toBe(true);
+    expect(patternTrackingEnabled(true,storage)).toBe(false);
+    setWrittenAnswers(false,storage);
+    expect(savedTypedAnswer('synthetic response',writtenAnswersEnabled(true,storage))).toBeUndefined();
   });
 });

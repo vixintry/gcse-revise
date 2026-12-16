@@ -3,6 +3,7 @@ export interface AuthConfig {
   mode: 'off' | 'required';
   url?: string;
   anonKey?: string;
+  fresh?: boolean;
   perMinute: number;
   perDay: number;
 }
@@ -16,8 +17,9 @@ const int = (v: string | undefined, d: number) => { const n = Number(v); return 
 export function loadAuthConfig(env: Record<string, string | undefined> = process.env): AuthConfig {
   const url = (env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '') || undefined;
   const anonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY || undefined;
-  const mode = env.AI_AUTH === 'off' ? 'off' : env.AI_AUTH === 'required' ? 'required' : url ? 'required' : 'off';
-  return { mode, url, anonKey, perMinute: int(env.AI_PER_MINUTE, 10), perDay: int(env.AI_DAILY_LIMIT, 300) };
+  const hosted = env.NEXT_PUBLIC_RETAIN_PUBLIC === '1' || env.VERCEL === '1';
+  const mode = hosted ? 'required' : env.AI_AUTH === 'off' ? 'off' : env.AI_AUTH === 'required' ? 'required' : url ? 'required' : 'off';
+  return { mode, url, anonKey, fresh: hosted, perMinute: int(env.AI_PER_MINUTE, 10), perDay: int(env.AI_DAILY_LIMIT, 300) };
 }
 
 export type AuthResult = { ok: true; userId: string } | { ok: false; status: number; code: string; message: string };
@@ -43,7 +45,7 @@ export function makeAuthenticator(cfg: AuthConfig, deps: AuthDeps = realDeps) {
     const token = m[1];
 
     const hit = cache.get(token);
-    if (hit && hit.exp > deps.now()) return { ok: true, userId: hit.userId };
+    if (!cfg.fresh && hit && hit.exp > deps.now()) return { ok: true, userId: hit.userId };
 
     let res: Response;
     try {
@@ -57,7 +59,7 @@ export function makeAuthenticator(cfg: AuthConfig, deps: AuthDeps = realDeps) {
     if (typeof user?.id !== 'string' || !user.id) return { ok: false, status: 503, code: 'auth_unavailable', message: 'Could not check your login right now. Try again shortly.' };
 
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
-    cache.set(token, { userId: user.id, exp: deps.now() + CACHE_MS });
+    if (!cfg.fresh) cache.set(token, { userId: user.id, exp: deps.now() + CACHE_MS });
     return { ok: true, userId: user.id };
   };
 }

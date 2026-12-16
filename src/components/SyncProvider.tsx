@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { PUBLIC_MODE } from '@/lib/public-mode';
 import { getDB } from '@/lib/db';
 import { SyncManager, type SyncSnapshot } from '@/lib/sync/manager';
 import { SupabaseRemote } from '@/lib/sync/remote';
@@ -14,18 +15,29 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [mgr, setMgr] = useState<SyncManager | null>(null);
   useEffect(() => {
     let m: SyncManager | null = null;
-    try {
+    let cancelled = false;
+    const initialise = async () => { try {
+      const db = getDB();
+      const owner = PUBLIC_MODE ? (await db.meta.get('userId'))?.value : undefined;
+      if (cancelled) return;
       // NEXT_PUBLIC_ values are public by design: they are protected by row-level security in the database, not by secrecy.
       const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-      const remote = url && key ? new SupabaseRemote({ url, anonKey: key, storage: window.localStorage }) : null;
+      const remote = url && key ? new SupabaseRemote({ url, anonKey: key, storage: window.localStorage, lockAccount: PUBLIC_MODE, ownerId: typeof owner === 'string' ? owner : undefined }) : null;
       // AI calls carry the signed-in user's login so the server can check who is asking
       setTokenProvider(remote ? () => remote.accessToken() : null);
-      m = new SyncManager(getDB(), remote);
+      m = new SyncManager(db, remote);
       m.start();
       setMgr(m);
-    } catch { /* no IndexedDB (private mode): the dashboard already warns about this */ }
-    return () => { m?.stop(); setTokenProvider(null); };
+    } catch { /* no IndexedDB: show the public gate's setup message */ } };
+    void initialise();
+    const onStorage = (event: StorageEvent) => {
+      if (!PUBLIC_MODE || event.key !== 'retain.session') return;
+      const id = (raw: string | null) => { try { return raw ? JSON.parse(raw).user?.id : null; } catch { return null; } };
+      if (id(event.oldValue) !== id(event.newValue)) window.location.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => { cancelled = true; window.removeEventListener('storage', onStorage); m?.stop(); setTokenProvider(null); };
   }, []);
   return <Ctx.Provider value={mgr}>{children}</Ctx.Provider>;
 }

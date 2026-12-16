@@ -20,6 +20,7 @@ beforeAll(async()=>{
   await db.exec(sql('0009_terms_acceptance.sql'));
   await db.exec(sql('0010_account_privacy_preferences.sql'));
   await db.exec(sql('0011_account_data_export.sql'));
+  await db.exec(sql('0012_written_answer_erasure.sql'));
 },60000);
 afterAll(async()=>{await db?.close();});
 async function as<T>(role:string,fn:()=>Promise<T>,uid=A){
@@ -160,5 +161,25 @@ describe('study record write isolation and erasure in a disposable database',()=
     expect(other.owner).toBe(B);
     expect(other.records.cards).toHaveLength(0);
     await expect(as('anon',()=>db.query('select public.retain_export_my_data()'))).rejects.toThrow();
+  });
+});
+
+describe('historical written answer erasure',()=>{
+  it('erases only the caller, retains rating and prevents stale sync resurrection',async()=>{
+    for(const uid of [A,B]){
+      await as('authenticated',()=>db.exec("select public.retain_set_privacy_choice('written_answers','on')"),uid);
+      await as('authenticated',()=>db.exec(`insert into public.reviews(id,updated_at,data) values('answer-fixture',100,'{"typedAnswer":"synthetic","rating":3}')`),uid);
+    }
+    const erased=await as('authenticated',()=>db.query<{n:number|string}>("select public.retain_erase_written_answers() as n"),A);
+    expect(Number(erased.rows[0].n)).toBe(1);
+    const read=(uid:string)=>as('authenticated',()=>db.query<{data:any}>("select data from public.reviews where id='answer-fixture'"),uid);
+    expect((await read(A)).rows[0].data).toEqual({rating:3,writtenAnswerErased:true});
+    expect((await read(B)).rows[0].data.typedAnswer).toBe('synthetic');
+    await as('authenticated',()=>db.exec("select public.retain_set_privacy_choice('written_answers','on')"),A);
+    await as('authenticated',()=>db.exec(`update public.reviews set data='{"typedAnswer":"stale","rating":3}' where id='answer-fixture'`),A);
+    expect((await read(A)).rows[0].data.typedAnswer).toBeUndefined();
+    await as('authenticated',()=>db.exec(`insert into public.reviews(id,updated_at,data) values('offline-old',200,'{"typedAnswer":"stale","rating":2}')`),A);
+    expect((await as('authenticated',()=>db.query<{data:any}>("select data from public.reviews where id='offline-old'"),A)).rows[0].data).toEqual({rating:2,writtenAnswerErased:true});
+    await expect(as('anon',()=>db.query('select public.retain_erase_written_answers()'))).rejects.toThrow();
   });
 });

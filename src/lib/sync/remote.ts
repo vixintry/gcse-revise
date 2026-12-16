@@ -259,6 +259,14 @@ export class SupabaseRemote implements Remote {
     if(this.session()?.user.id!==owner||this.sessionEpoch!==epoch)throw new Error('Account changed.');
   }
 
+  async eraseWrittenAnswers():Promise<number>{
+    const owner=await this.userId(),epoch=this.sessionEpoch;
+    const res=await this.request('/rest/v1/rpc/retain_erase_written_answers',{method:'POST',body:'{}',signal:AbortSignal.timeout(30000)},true);
+    const count=await res.json();
+    if(this.session()?.user.id!==owner||this.sessionEpoch!==epoch||!Number.isSafeInteger(count)||count<0)throw Error('Could not verify erasure.');
+    return count;
+  }
+
   async exportAccountData(){
     const epoch=this.sessionEpoch;
     const account=await this.verifiedUser();

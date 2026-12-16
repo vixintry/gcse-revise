@@ -12,6 +12,8 @@ export default function PrivacySettings(){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [retry,setRetry]=useState(0);
+  const [notice,setNotice]=useState('');
+  const [eraseConfirmation,setEraseConfirmation]=useState('');
   useEffect(()=>{
     let active=true;
     setChoices(null);setError('');
@@ -34,6 +36,18 @@ export default function PrivacySettings(){
       setError('Could not confirm this change. It may not have been saved to your account. Reconnect and check your settings before trying again.');
     }finally{finish();setBusy(false);}
   }
+  async function erase(){
+    if(!mgr||!owner||busy||eraseConfirmation!=='ERASE')return;
+    setBusy(true);setError('');setNotice('');
+    const finish=beginPrivacyChange();
+    try{
+      const result=await mgr.eraseWrittenAnswers();
+      setEraseConfirmation('');
+      setNotice(result.count+' cloud written answers erased. Saving new written answers is off. '+(result.synced?'A sync completed on this device; other devices need to reconnect.':'This device still needs to sync. Do not assume local copies are erased.'));
+      setRetry(n=>n+1);
+    }catch{setError('Erasure could not be confirmed. It may have completed in the cloud. Reconnect, check your settings and contact the operator if needed.');}
+    finally{finish();setBusy(false);}
+  }
   if(!PUBLIC_MODE)return <p>These settings are for the hosted beta. <Link href="/">Dashboard</Link></p>;
   return <div className="stack">
     <div className="row between"><h1>Privacy settings</h1><Link href="/">Dashboard</Link></div>
@@ -46,9 +60,11 @@ export default function PrivacySettings(){
       <section className="panel stack"><h2>Extra recall checks</h2><p>Occasionally revisit cards from earlier revision based on your results. Separate from normal spaced repetition.</p>
         <label htmlFor="recall-frequency">Frequency for future revision batches</label><select id="recall-frequency" value={choices.recall} onChange={e=>void change('recall_checks',e.target.value as PrivacyChoice)}><option value="off">Off</option><option value="rare">Rare</option><option value="adaptive">Adaptive</option></select></section>
     </fieldset>:!error?<p role="status">Checking account preferences…</p>:null}
-    {busy&&<p role="status">Saving account preference…</p>}
+    {busy&&<p role="status">Updating privacy data…</p>}
+    {notice&&<p role="status">{notice}</p>}
     {error&&<p role="alert" className="banner err">{error}</p>}
     <button type="button" className="btn" disabled={busy} onClick={()=>setRetry(n=>n+1)}>Refresh account settings</button>
+    <section className="panel stack"><h2>Erase earlier written answers</h2><p>Remove previously saved typed answers from your cloud review history and turn off future written-answer saving. Ratings, schedules and cards remain. Other devices need to sync; downloaded backups are separate. This does not delete your cards, learning notes or provider backups. Type ERASE to confirm.</p><label htmlFor="erase-answers">Type ERASE</label><input id="erase-answers" value={eraseConfirmation} onChange={e=>setEraseConfirmation(e.target.value)}/><button type="button" className="btn danger" disabled={busy||!choices||eraseConfirmation!=='ERASE'} onClick={()=>void erase()}>Erase saved written answers</button></section>
     <p>When your choice cannot be checked, optional processing pauses; ordinary revision remains available. Turning a setting off affects new processing, not existing study history or notes. <Link href="/privacy">Privacy information</Link> · <Link href="/support">Data requests and help</Link></p>
   </div>;
 }

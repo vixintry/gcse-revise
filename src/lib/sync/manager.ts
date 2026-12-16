@@ -147,6 +147,15 @@ export class SyncManager {
     await this.syncNow();
   }
 
+  async eraseWrittenAnswers(){
+    if(!this.remote||!this.accountId||this.running||this.snap.state!=='idle')throw Error('Complete cloud sync first.');
+    const owner=this.accountId,generation=this.accountGeneration;
+    const count=await this.remote.eraseWrittenAnswers();
+    if(this.accountId!==owner||this.accountGeneration!==generation)throw Error('Account changed.');
+    await this.syncNow();
+    return {count,synced:this.accountId===owner&&this.accountGeneration===generation&&this.snap.state==='idle'};
+  }
+
   async exportAccountData(){
     if(!this.remote||!this.accountId||this.snap.state==='different_account')throw Error('Sign in first.');
     const owner=this.accountId,generation=this.accountGeneration;

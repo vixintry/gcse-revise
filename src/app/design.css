@@ -61,7 +61,8 @@ p:last-child { margin-bottom:0; }
 .stack > * + * { margin-top:1rem; }
 .row { gap:.65rem; }
 .grid { gap:1rem; }
-.btn { font-weight:550; font-size:.9rem; line-height:1.35; padding:.58rem .95rem; border-radius:9px; min-height:42px; justify-content:center; border-color:var(--control-border); text-align:center; overflow-wrap:anywhere; }
+/* Theme foreground and background must switch together (no intermediate low contrast). */
+.btn { transition:none; font-weight:550; font-size:.9rem; line-height:1.35; padding:.58rem .95rem; border-radius:9px; min-height:42px; justify-content:center; border-color:var(--control-border); text-align:center; overflow-wrap:anywhere; }
 .btn.sm { font-size:.8rem; padding:.34rem .66rem; min-height:34px; }
 .btn.primary { border-color:var(--accent); color:var(--accent-ink); background:var(--accent); font-weight:650; }
 .btn.primary:hover:not(:disabled) { background:color-mix(in srgb,var(--accent) 88%,var(--ink)); border-color:transparent; }

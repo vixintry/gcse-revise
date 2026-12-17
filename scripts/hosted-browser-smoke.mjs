@@ -163,7 +163,7 @@ try{
   assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).overflowY),'auto');
   assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).position),'sticky');
   await sidebar.locator('[aria-current=true] .revision-card-copy b').getByText('New question',{exact:true}).waitFor();
-  const group=sidebar.getByRole('button',{name:/Synthetic Physics.*cards/});
+  const group=sidebar.getByRole('button',{name:/^Synthetic Physics(?: \(contains current card\))?$/});
   await group.click();
   assert.equal(await sidebar.getByText('Yesterday question',{exact:true}).count(),0);
   await group.click();
@@ -183,6 +183,7 @@ try{
   await sidebar.waitFor();
   await main.getByRole('button',{name:/Show answer/}).click();
   await main.getByRole('group',{name:'How well did you recall this?'}).waitFor();
+  assert.equal(await main.getByRole('heading',{name:'How well did you recall this?'}).count(),0,'No redundant visible rating heading');
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await main.locator('.card-a').evaluate(el=>getComputedStyle(el).animationName),'none','Answer animations must respect reduced motion');
   assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),true);
@@ -196,18 +197,23 @@ try{
   // Subject folder navigation uses persisted folder hierarchy instead of card topic labels.
   await page.goto(base+'/review?folder=physics-fixture');
   await sidebar.getByRole('heading',{name:'Topics',exact:true}).waitFor();
-  const energy=sidebar.getByRole('button',{name:/^Energy .*decks?/});
-  const forces=sidebar.getByRole('button',{name:/^Forces .*deck/});
+  const energy=sidebar.getByRole('button',{name:/^Energy(?: \(contains current card\))?$/});
+  const forces=sidebar.getByRole('button',{name:/^Forces(?: \(contains current card\))?$/});
   await energy.waitFor();await forces.waitFor();
+  assert.equal(await sidebar.locator('.revision-summary').count(),0,'No aggregate stats in topic navigator');
+  assert.equal(await sidebar.locator('.revision-node-text small').count(),0,'Topics show names only');
+  assert.equal(await energy.innerText(),'Energy');
+  assert.equal(await forces.innerText(),'Forces');
   assert.equal(await forces.getAttribute('aria-expanded'),'false');
   assert.equal(await sidebar.getByText('Synthetic Physics',{exact:true}).count(),0);
   assert.equal(await sidebar.getByText('Chemistry',{exact:true}).count(),0);
   assert.equal(await sidebar.getByText('New question',{exact:true}).count(),0);
   assert.equal(await sidebar.locator('.revision-settings').getAttribute('open'),null);
   await forces.click();
-  await sidebar.getByRole('button',{name:/^Motion .*deck/}).click();
-  const nestedDeck=sidebar.getByRole('button',{name:/^Synthetic Physics .*cards/});
+  await sidebar.getByRole('button',{name:/^Motion(?: \(contains current card\))?$/}).click();
+  const nestedDeck=sidebar.getByRole('button',{name:/^Synthetic Physics(?: \(contains current card\))?$/});
   await nestedDeck.waitFor();
+  assert.equal(await nestedDeck.innerText(),'Synthetic Physics');
   assert.equal(await nestedDeck.getAttribute('aria-expanded'),'false');
   await nestedDeck.click();
   await sidebar.getByRole('button',{name:/^Yesterday question/}).click();

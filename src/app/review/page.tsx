@@ -395,7 +395,6 @@ function Review() {
 
       {revealed && !previewId && (
         <section className="rating-section stack">
-          <h2>How well did you recall this?</h2>
           <div className="rates" role="group" aria-label="How well did you recall this?">
             {RATINGS.map((r) => (
               <button key={r.grade} className={`btn ${r.cls}`} onClick={() => onRate(r.grade)} aria-keyshortcuts={String(r.grade)}>

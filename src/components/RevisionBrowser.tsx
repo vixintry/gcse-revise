@@ -11,7 +11,7 @@ const date=(ts:number)=>new Date(ts).toLocaleDateString('en-GB',{day:'numeric',m
 const filters:{id:BrowserFilter;label:string}[]=[{id:'all',label:'All cards'},{id:'studied',label:'Previously studied'},{id:'due',label:'Due now'},{id:'new',label:'Unseen'},{id:'weak',label:'Needs practice'},{id:'batch',label:'This batch'}];
 type Row=ReturnType<typeof browserRows>[number];
 type Props={cards:CardRec[];decks:ReadonlyMap<string,Deck>;folders:Folder[];folderId:string|null;deckId:string|null;scopeName:string;history:ReadonlyMap<string,CardHistorySummary>;session:Session;previous:ReadonlySet<string>;practiceActive:boolean;onPractice:(ids:string[])=>void;onScheduled:(id:string)=>void;onClose:()=>void;onReorder:(card:CardRec,delta:number)=>void};
-type Summary={total:number;studied:number;matches:number;deckCount:number;active:boolean};
+type Summary={matches:number;active:boolean};
 
 export function RevisionBrowser({cards,decks,folders,folderId,deckId,scopeName,history,session,previous,practiceActive,onPractice,onScheduled,onClose,onReorder}:Props){
   const [filter,setFilter]=useState<BrowserFilter>('all'),[search,setSearch]=useState(''),[reorder,setReorder]=useState(false);
@@ -35,21 +35,16 @@ export function RevisionBrowser({cards,decks,folders,folderId,deckId,scopeName,h
     return result;
   },[rows]);
   const summaries=useMemo(()=>{
-    const totalByDeck=new Map<string,Summary>();
-    for(const row of counts){
-      const id=row.card.deckId, prev=totalByDeck.get(id)??{total:0,studied:0,matches:0,deckCount:1,active:false};
-      prev.total++;prev.studied+=Number(row.studied);prev.active||=row.card.id===current;totalByDeck.set(id,prev);
-    }
+    const currentDeck=counts.find(row=>row.card.id===current)?.card.deckId;
     const result=new Map<string,Summary>();
     function visit(node:RevisionNode):Summary{
       const key=node.kind+':'+node.id;
-      const summary=node.kind==='deck'?{...(totalByDeck.get(node.id)??{total:0,studied:0,deckCount:1,active:false}),matches:byDeck.get(node.id)?.length??0}:node.children.map(visit).reduce<Summary>((a,b)=>({total:a.total+b.total,studied:a.studied+b.studied,matches:a.matches+b.matches,deckCount:a.deckCount+b.deckCount,active:a.active||b.active}),{total:0,studied:0,matches:0,deckCount:0,active:false});
+      const summary=node.kind==='deck'?{matches:byDeck.get(node.id)?.length??0,active:node.id===currentDeck}:node.children.map(visit).reduce<Summary>((a,b)=>({matches:a.matches+b.matches,active:a.active||b.active}),{matches:0,active:false});
       result.set(key,summary);return summary;
     }
     tree.forEach(visit);
     return result;
   },[counts,current,byDeck,tree]);
-  const studied=counts.filter(r=>r.studied).length, due=counts.filter(r=>r.due).length;
   function renderCard({card,last,studied,due,status,blocked}:Row){
     const opened=expandedCard===card.id;
     const siblings=reorder?cards.filter(c=>c.deckId===card.deckId).sort(byPosition):[];
@@ -80,11 +75,10 @@ export function RevisionBrowser({cards,decks,folders,folderId,deckId,scopeName,h
     const opened=openNodes.get(key)??(searching||singleDeck);
     const group=node.kind==='deck'?byDeck.get(node.id)??[]:[];
     const practiseDeck=group.filter(row=>!row.blocked).map(row=>row.card.id);
-    const subtitle=filtered?summary.matches+' matching '+(summary.matches===1?'card':'cards'):node.kind==='folder'?summary.deckCount+' '+(summary.deckCount===1?'deck':'decks')+' · '+summary.total+' cards':summary.total+' cards · '+summary.studied+' studied';
     return <li key={key} className={'revision-nav-node revision-nav-'+node.kind+(summary.active?' contains-current':'')}>
-      <button type="button" className="revision-node-heading" aria-expanded={opened} onClick={()=>setOpenNodes(prev=>new Map(prev).set(key,!opened))}>
+      <button type="button" className="revision-node-heading" aria-expanded={opened} aria-label={summary.active?node.name+' (contains current card)':node.name} onClick={()=>setOpenNodes(prev=>new Map(prev).set(key,!opened))}>
         <span className="revision-node-icon" aria-hidden="true"/>
-        <span className="revision-node-text"><b>{node.name}</b><small>{subtitle}{summary.active?' · Current':''}</small></span><span className="revision-chevron" aria-hidden="true"/>
+        <span className="revision-node-text"><b>{node.name}</b></span><span className="revision-chevron" aria-hidden="true"/>
       </button>
       {opened&& (node.kind==='folder'?<ul className="revision-node-children" aria-label={node.name+' topics and decks'}>{node.children.length?node.children.map(renderNode):<li className="revision-empty">No decks yet</li>}</ul>:<div className="revision-deck-content">
         {practiseDeck.length>0&&<button type="button" className="btn sm revision-deck-practice" disabled={practiceActive} onClick={()=>onPractice(practiseDeck)}>{filtered?'Practise matches':'Practise deck'} ({practiseDeck.length})</button>}
@@ -95,7 +89,6 @@ export function RevisionBrowser({cards,decks,folders,folderId,deckId,scopeName,h
 
   return <section id="study-card-list" className="revision-browser revision-navigator" aria-label="Revision card browser" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();onClose();}}}>
     <div className="row between revision-browser-heading"><h2>{singleDeck?'Flashcards':'Topics'}</h2><button type="button" className="btn sm icon-btn browser-close" aria-label="Close browser" onClick={onClose}>×</button></div>
-    <p className="revision-summary num">{counts.length} cards · {studied} studied · {due} due</p>
     <label htmlFor="revision-card-search" className="sr-only">Search questions, topics or decks</label>
     <div className="revision-search"><input id="revision-card-search" type="search" value={search} onChange={e=>{setSearch(e.target.value);setOpenNodes(new Map());}} placeholder="Search topics or cards…"/></div>
     <details className="revision-settings"><summary>Study options{filter!=='all'?' · '+filters.find(f=>f.id===filter)?.label:''}{selectedIds.length?' · '+selectedIds.length+' selected':''}</summary>

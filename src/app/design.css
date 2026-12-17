@@ -220,7 +220,6 @@ kbd { padding:.12rem .36rem; border-color:var(--control-border); font-size:.72re
 .recall-actions .btn:not(.primary) { border-color:transparent; background:transparent; color:var(--muted); }
 .recall-actions .btn:not(.primary):hover:not(:disabled) { background:var(--quiet); }
 .rating-section { margin-top:1.4rem; }
-.rating-section h2 { margin:0; font-size:1rem; }
 .revision-content .rates { gap:.65rem; }
 .revision-content .rates .btn { --rating-colour:var(--ink); background:color-mix(in srgb,var(--rating-colour) 7%,var(--surface)); border-color:color-mix(in srgb,var(--rating-colour) 60%,var(--surface)); min-height:70px; font-size:1rem; border-radius:12px; }
 .revision-content .rates .btn.again { --rating-colour:var(--again); }
@@ -269,7 +268,6 @@ kbd { padding:.12rem .36rem; border-color:var(--control-border); font-size:.72re
    a long, flat collection of card controls. Open branches alone render cards. */
 .revision-navigator { padding:1rem; display:flex; flex-direction:column; gap:.65rem; }
 .revision-navigator .revision-browser-heading h2 { font-size:1.15rem; }
-.revision-navigator .revision-summary { font-size:.77rem; color:var(--muted); margin:0; }
 .revision-navigator .revision-search { margin-top:.15rem; }
 .revision-navigator .revision-search input { min-width:0; }
 .revision-settings { border-bottom:1px solid var(--line); padding:0 .1rem .55rem; }
@@ -279,13 +277,12 @@ kbd { padding:.12rem .36rem; border-color:var(--control-border); font-size:.72re
 .revision-topic-list,.revision-node-children { list-style:none; margin:0; padding:0; min-width:0; }
 .revision-topic-list { display:grid; gap:.4rem; }
 .revision-nav-node { min-width:0; }
-.revision-node-heading { display:grid; grid-template-columns:1.25rem minmax(0,1fr) 1rem; align-items:center; gap:.65rem; text-align:left; font:inherit; width:100%; min-height:52px; background:transparent; color:var(--ink); border:1px solid transparent; padding:.62rem .55rem; border-radius:9px; cursor:pointer; }
+.revision-node-heading { display:grid; grid-template-columns:1.25rem minmax(0,1fr) 1rem; align-items:center; gap:.65rem; text-align:left; font:inherit; width:100%; min-height:44px; background:transparent; color:var(--ink); border:1px solid transparent; padding:.62rem .55rem; border-radius:9px; cursor:pointer; }
 .revision-nav-folder > .revision-node-heading { background:var(--quiet); }
 .revision-node-heading:hover { border-color:var(--line); background:var(--quiet); }
 .revision-nav-node.contains-current > .revision-node-heading { background:var(--accent-soft); border-color:var(--accent); }
 .revision-node-text { display:grid; gap:.13rem; min-width:0; overflow-wrap:anywhere; }
 .revision-node-text b { font-size:.88rem; font-weight:650; line-height:1.3; }
-.revision-node-text small { font-size:.71rem; color:var(--muted); line-height:1.35; }
 .revision-node-icon { position:relative; display:block; width:17px; height:13px; border:1.5px solid var(--muted); border-radius:3px; }
 .revision-nav-folder > .revision-node-heading .revision-node-icon::before { content:''; position:absolute; top:-4px; left:0; width:7px; height:4px; border:1.5px solid var(--muted); border-bottom:0; border-radius:2px 2px 0 0; background:var(--quiet); }
 .revision-nav-deck > .revision-node-heading .revision-node-icon::after { content:''; position:absolute; top:3px; left:3px; width:8px; height:1.5px; background:var(--muted); box-shadow:0 3px var(--muted); }

@@ -4,6 +4,8 @@ Local-first flashcard app with spaced repetition, AI card generation, knowledge-
 
 ## Assistant and contributor continuity
 
+**Current hosted development (16 December 2026):** start with [end-of-day handoff](docs/HANDOFF-2026-12-16.md) on `feature/security-privacy-review` (draft PR #4). `feature/public-beta` is the reported protected Vercel production branch, and `feature/revision-planner` is the personal branch. See the handoff for exact environment variables, migration status, CI evidence and release blockers. Do not enable public signup or merge/deploy without the release gates.
+
 Read [AGENTS.md](AGENTS.md), the [flashcard authoring guide](docs/FLASHCARD-GUIDE.md), and the [project handoff](docs/PROJECT-HANDOFF.md) before generating whole-topic flashcards or making changes. They record the established import format, quality standards, design decisions and known limitations. For a new ChatGPT conversation, explicitly ask the assistant to read these files on the active branch; GitHub documentation does not automatically become chat memory.
 
 ## Run it
@@ -11,7 +13,7 @@ Read [AGENTS.md](AGENTS.md), the [flashcard authoring guide](docs/FLASHCARD-GUID
 npm install                  # then commit the generated package-lock.json
 cp .env.example .env.local   # optional: AI key and cloud sync settings
 npm run dev                  # http://localhost:3000
-npm test                     # 207 unit/integration tests
+npm test                     # see CI/handoff for verified current count
 npm run typecheck && npm run build
 ```
 Revision, scheduling and card management work with no keys at all. (Windows: use `copy` instead of `cp`.)
@@ -28,14 +30,14 @@ Put a key in `.env.local`: `OPENAI_API_KEY`, plus `OPENAI_MODEL` and `OPENAI_BAS
 6. Put them in `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then restart `npm run dev`.
 7. Click the badge in the top bar, create an account (or sign in), and the badge turns to "In the cloud". Sign in on another device or browser to get the same data.
 
-If sign-up says to confirm your email, click the link in the email, then sign in. To skip that step, turn off "Confirm email" in the Supabase Auth settings.
+For personal local setups, follow the configured email confirmation flow. For hosted beta, leave email confirmation enabled and public signup disabled; use only operator-provisioned test accounts. See the hosted handoff.
 
 ### How sync works
 - **Local first.** The app never waits for the cloud. Every change is saved on the device and flagged as "not in the cloud yet"; a background sync uploads it and downloads other devices' changes. The top-bar badge always says which state you are in.
 - **Offline.** Changes queue up and upload when you are back online, retrying after 5s, 15s, 1min, then every 5min.
 - **Conflicts.** Reviews are immutable events: they are only ever added (or removed by undo), never merged away, so review history is never lost. A card's text and its schedule merge separately, each from whichever device changed it last. If a card is deleted on one device and edited later on another, the edit wins.
 - **Safety.** The database only lets you read and write your own rows (Row Level Security, tested on a real Postgres engine in `tests/sql.test.ts`). A device that is behind cannot overwrite newer data.
-- **One account per browser.** A browser that has synced with one account refuses to sync with another (so data cannot leak between accounts on a shared computer).
+- **One account per browser.** A browser that has synced with one account refuses to sync with another (to reduce accidental cross-account transfers; this does not protect local data from someone with access to the same browser profile).
 - **Clocks.** Conflicts are decided by who changed something last, so a device with a wrong clock could win by mistake. Each sync measures the device's clock against the cloud's and corrects every timestamp it writes (tested with a clock 10 minutes fast). Changes made before a device's first successful sync keep their original timestamps. Without migration 0002 this correction is skipped and sync still works.
 - **Limits.** If you review the same card on two devices before they sync, the later schedule wins (both reviews stay in your history). Free Supabase projects pause after about a week of inactivity (data is kept; they can be restored). The login token is kept in the browser's local storage. There is no cloud backup beyond what your Supabase plan provides.
 

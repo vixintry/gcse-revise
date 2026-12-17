@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
+import { PUBLIC_MODE } from '@/lib/public-mode';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDB } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
@@ -22,9 +24,10 @@ export default function MemoryPage() {
     <div className="stack">
       <div>
         <h1>Learning notes</h1>
-        <p className="muted">Short notes about how your revision is going. The tutor can see up to 3 relevant ones when you ask it for help. These notes are stored on this device and sync to your account when cloud sync is enabled. Edit anything that is wrong, or delete it.</p>
+        <p className="muted">Short notes about how your revision is going. {PUBLIC_MODE?'External AI is disabled in this beta.':'The tutor can see up to 3 relevant ones when you ask it for help.'} These notes are stored on this device and sync to your account when cloud sync is enabled. Edit anything that is wrong, or delete it.</p>
       </div>
       {error && <div className="banner err" role="alert">{error}</div>}
+      {PUBLIC_MODE&&<p className="small muted">Automatic learning notes are optional. <Link href="/privacy/settings">Manage privacy settings</Link>.</p>}
 
       <section className="panel">
         <h2>Notes</h2>

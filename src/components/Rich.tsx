@@ -11,7 +11,7 @@ export function Rich({ text }: { text: string }) {
         s.type === 'text' ? (
           <span key={i}>{s.value}</span>
         ) : (
-          <span key={i} dangerouslySetInnerHTML={{ __html: katex.renderToString(s.value, { throwOnError: false, displayMode: s.type === 'display' }) }} />
+          <span key={i} dangerouslySetInnerHTML={{ __html: katex.renderToString(s.value, { throwOnError: false, trust: false, maxExpand: 1000, maxSize: 20, displayMode: s.type === 'display' }) }} />
         ),
       )}
     </span>

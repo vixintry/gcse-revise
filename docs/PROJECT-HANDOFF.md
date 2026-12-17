@@ -1,13 +1,13 @@
 # Retain project handoff
 
-Last updated: 2026-12-16. This is a durable project guide, not a dump of user data. Inspect the current code before making changes; branch state and behaviour can change.
+Last updated: 2026-12-16 (end of day). **For current hosted state, read [HANDOFF-2026-12-16.md](HANDOFF-2026-12-16.md) first.** This is a durable project guide, not a dump of user data. Inspect the current code before making changes; branch state and behaviour can change.
 
 ## Quick start for a new assistant
 
-Repository: `vixintry/gcse-revise`. Active branch at this handoff: `feature/revision-planner`. Read root `AGENTS.md`, `docs/FLASHCARD-GUIDE.md` and this file. If the task is code-related, inspect the exact relevant files from the current branch. Do not assume a new conversation has read GitHub automatically.
+Repository: `vixintry/gcse-revise`. Active hosted branch: `feature/security-privacy-review` (draft PR #4); personal branch: `feature/revision-planner`; deployed beta reportedly `feature/public-beta`. Read root `AGENTS.md`, `docs/FLASHCARD-GUIDE.md` and this file. If the task is code-related, inspect the exact relevant files from the current branch. Do not assume a new conversation has read GitHub automatically.
 
 Suggested prompt to reuse:
-> Open my GitHub repo vixintry/gcse-revise, branch feature/revision-planner. Read AGENTS.md, docs/FLASHCARD-GUIDE.md and docs/PROJECT-HANDOFF.md first. Follow our established Retain workflow for this task.
+> Open my GitHub repo vixintry/gcse-revise, branch feature/security-privacy-review. Read AGENTS.md and docs/HANDOFF-2026-12-16.md first, then the linked guides. Continue from draft PR #4 and preserve the deployed private beta and personal app. Follow the verified evidence and release gates.
 
 ## Architecture and conventions
 
@@ -56,7 +56,7 @@ Latest feature commits before this documentation:
 - `36f7ff75`, `79a06a2e` — adaptive recall, analytics, optional AI variation/mistake analysis and risk calibration.
 - `30258c7d` — continue revision batches.
 
-The prior assistant added regression tests but did not execute the recent feature tests locally. GitHub connector commits succeeded; that is not evidence of a successful build or running browser UI. Run `npm test`, `npm run typecheck`, `npm run build`, and manual smoke tests before marking verified. Do not rely on an old README test count.
+Historical personal branch note: the prior assistant added regression tests but did not execute the recent feature tests locally. This is superseded for hosted work by the verified CI evidence in the end-of-day handoff. GitHub connector commits succeeded; that is not evidence of a successful build or running browser UI. Run `npm test`, `npm run typecheck`, `npm run build`, and manual smoke tests before marking verified. Do not rely on an old README test count.
 
 Useful follow-up verification:
 - Topic import creates expected folders/decks and cards, preserves existing data, and skips duplicates.
@@ -70,4 +70,10 @@ Useful follow-up verification:
 Keep this handoff current as features change. Record what was implemented, the decision behind it, and what was actually tested. For new chats, the user may need to connect GitHub or paste the guide if repository access is unavailable.
 
 ## Hosted beta branch (2026-12-16)
-The separate `feature/public-beta` branch adds the hosted-mode gate and landing page, first-run guidance, empty owner-curated catalogue, deterministic plan builder with configurable study windows, private support/deletion requests, and server-only durable request quotas. See `docs/PUBLIC-BETA.md` for exact deployment instructions and open launch gates. No flashcard content was generated or published. No Supabase migration was applied to a live project and no site was deployed by the assistant. Tests were added, not executed. Do not merge into the personal branch or open registration before verification.
+The separate `feature/public-beta` branch adds the hosted-mode gate and landing page, first-run guidance, empty owner-curated catalogue, deterministic plan builder with configurable study windows, private support/deletion requests, and server-only durable request quotas. See `docs/PUBLIC-BETA.md` for exact deployment instructions and open launch gates. No flashcard content was generated or published. The operator subsequently reported applying migrations 0001/0002/0003/0005/0006/0007 to a separate beta project and deploying the protected beta on Vercel; basic two-account smoke tests passed. GitHub CI on the beta baseline passed 302 tests. Review branch engineering subsequently added hosted first-sync/backup ownership checks and independent account privacy preferences. See the latest evening handoff for exact test counts, code and CI checkpoints and remaining live checks; migrations 0008/0009/0010 are not applied live. Do not merge into the personal branch or open registration before verification.
+
+## 17 December functional revision browser
+Replaces the mid-session dropdown with a searchable, scrollable browser of the entire selected deck/folder, including cards from earlier days and batches, latest saved rating and due date. Filters for previously studied, due, unseen, needs practice and this batch. Available even when nothing is due and at batch completion; deck page has a direct browse link. Explicit extra practice starts question-first, repeats difficult cards using a separate transient queue, and never writes ratings or schedules; original current card and typed draft remain intact. Scheduled jump/add and preview/edit are separate labelled actions; pending optional recall checks are not exposed for extra practice. Existing reorder controls remain behind a checkbox. No new provider, database schema, or cost. Tests added; verify CI on head before merging. Public signup remains closed.
+
+### Revision workspace layout (17 December)
+Desktop revision now opens with a separate scrollable left library and wide study pane, with deck groups, studied/due counts, search, filters and highlighted current card. Sidebar remains open across card selection and batch changes; hide it for distraction-free study. On small screens it defaults closed and opens inline above the study area; selecting a card closes it. Extra practice and editing preserve the same layout with sidebar actions disabled while the activity is active. Layout is inspired by the supplied reference, using Retain's own colours/components, not third-party content or branding. No scheduler or storage changes.

@@ -49,7 +49,7 @@ export function makeAuthenticator(cfg: AuthConfig, deps: AuthDeps = realDeps) {
 
     let res: Response;
     try {
-      res = await deps.fetch(`${cfg.url}/auth/v1/user`, { headers: { apikey: cfg.anonKey, Authorization: `Bearer ${token}` } });
+      res = await deps.fetch(`${cfg.url}/auth/v1/user`, { headers: { apikey: cfg.anonKey, Authorization: `Bearer ${token}` }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000) });
     } catch {
       return { ok: false, status: 503, code: 'auth_unavailable', message: 'Could not check your login right now. Try again shortly.' };
     }

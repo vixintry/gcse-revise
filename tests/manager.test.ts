@@ -101,3 +101,18 @@ describe('sync manager', () => {
     expect(await db.decks.count()).toBe(1);
   });
 });
+
+
+describe('sign-out during an in-flight sync',()=>{
+  it.each([true,false])('keeps signed-out state after the pending sync completes (success=%s)',async success=>{
+    let finish!:(report:SyncReport)=>void;let reject!:(error:Error)=>void;
+    const pending=new Promise<SyncReport>((resolve,fail)=>{finish=resolve;reject=fail;});
+    const {mgr,scheduled}=setup(()=>pending);
+    const running=mgr.syncNow();
+    await mgr.signOut();
+    if(success)finish(ok);else reject(new SyncError('offline','synthetic offline',true));
+    await running;
+    expect(mgr.getSnapshot()).toMatchObject({state:'signed_out',email:undefined});
+    expect(scheduled).toHaveLength(0);
+  });
+});

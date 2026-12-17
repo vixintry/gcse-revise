@@ -25,6 +25,19 @@ describe('backup migration',()=>{
     await expect(restoreBackup(b.db,JSON.stringify(data))).rejects.toThrow('Destination is not empty');
     expect(await a.db.cards.count()).toBe(1);
   });
+  it('rejects a mismatched hosted destination and rolls back if the session changes while restoring',async()=>{
+    const a=dev(new FakeCloud(),'old'),b=dev(new FakeCloud(),'new');
+    await a.repo.createDeck({name:'Synthetic study'});
+    const raw=JSON.stringify({decks:await a.db.decks.toArray(),cards:[],reviews:[]});
+    await syncOnce(b.db,b.remote);
+    await expect(restoreBackup(b.db,raw,{owner:'old',isCurrent:()=>true})).rejects.toThrow('Account changed');
+    expect(await b.db.decks.count()).toBe(0);
+    let checks=0;
+    await expect(restoreBackup(b.db,raw,{owner:'new',isCurrent:()=>++checks===1})).rejects.toThrow('Account changed');
+    expect(await b.db.decks.count()).toBe(0);
+    await restoreBackup(b.db,raw,{owner:'new',isCurrent:()=>true});
+    expect(await b.db.decks.count()).toBe(1);
+  });
   it('refuses an unsynced destination and nonempty unsupported stores',async()=>{
     const c=dev(new FakeCloud(),'new');
     const raw={decks:[],cards:[],reviews:[]};

@@ -11,7 +11,14 @@ import { updatedOf } from './serialize';
  */
 export function mergeRecord(table: SyncTable, local: Record<string, any> | undefined, remote: Record<string, any>): Record<string, any> {
   if (!local) return remote;
-  if (table === 'reviews') return local;
+  if (table === 'reviews') {
+    if(local.writtenAnswerErased===true||remote.writtenAnswerErased===true){
+      const merged={...local,writtenAnswerErased:true};
+      delete (merged as Record<string,any>).typedAnswer;
+      return merged;
+    }
+    return local;
+  }
   if (table === 'planner_records' && local.kind === 'task' && remote.kind === 'task') {
     const edit = local.editAt > remote.editAt ? local : remote;
     const done = local.doneAt > remote.doneAt ? local : remote;

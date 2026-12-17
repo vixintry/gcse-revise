@@ -42,3 +42,5 @@ Replaces the mid-session dropdown with a searchable, scrollable browser of the e
 
 ## Retain visual design
 Use the shared theme and components in src/app/design.css; maintain the original Retain identity, subdued colour, clear typography, whitespace, and obvious primary study actions. Keep the library and flashcards prominent; put analytics and management secondary. Preserve functional labels, theme support, keyboard navigation, searchable historical cards, privacy notices, and mobile reflow. No third-party font/image downloads or copied proprietary UI. See the latest handoff for test evidence.
+
+- In the revision area, preserve the actual folder hierarchy and manual ordering. On wide screens the compact topic navigator sits on the right, with initially collapsed folders, decks and card actions. Search should match folder ancestors and questions without searching hidden answers; keep advanced study options accessible without cluttering the default navigator. Extra practice remains temporary, separate from recorded ratings and scheduling.

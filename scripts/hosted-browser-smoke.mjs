@@ -23,12 +23,17 @@ try{
   // Intercept all synthetic provider traffic. No real token, email or learner data.
   const preferences=new Map();
   const stamp=Date.now(), yesterday=stamp-86400000,future=stamp+7*86400000;
-  const deck={id:'study-fixture',name:'Synthetic Physics',subject:'Physics',examBoard:'AQA',createdAt:yesterday,updatedAt:yesterday};
+  const folder=(id,name,parentId,position)=>({id,name,parentId,position,createdAt:yesterday,updatedAt:yesterday});
+  const folders=[folder('physics-fixture','Physics',undefined,0),folder('energy-fixture','Energy','physics-fixture',0),folder('forces-fixture','Forces','physics-fixture',1),folder('motion-fixture','Motion','forces-fixture',0),folder('chemistry-fixture','Chemistry',undefined,1)];
+  const deck={id:'study-fixture',name:'Synthetic Physics',folderId:'motion-fixture',subject:'Physics',examBoard:'AQA',createdAt:yesterday,updatedAt:yesterday};
   const oldCard={id:'old-fixture',deckId:deck.id,front:'Yesterday question',back:'Yesterday answer',position:1,createdAt:yesterday,updatedAt:yesterday,schedAt:yesterday,due:future,fsrs:{...createEmptyCard(new Date(future)),state:State.Review,stability:7,difficulty:5,reps:1,last_review:new Date(yesterday)}};
   const newCard={id:'new-fixture',deckId:deck.id,front:'New question',back:'New answer',position:2,createdAt:stamp,updatedAt:stamp,due:stamp,fsrs:createEmptyCard(new Date(stamp))};
   const review={id:'prior-review',cardId:oldCard.id,deckId:deck.id,sessionId:'yesterday-session',attempt:1,rating:3,ts:yesterday,committed:true};
   const remoteRow=(data,updated)=>({id:data.id,updated_at:updated,deleted_at:null,data,server_updated_at:new Date(stamp).toISOString()});
-  const studyFixtures={decks:[remoteRow(deck,yesterday)],cards:[remoteRow(oldCard,yesterday),remoteRow(newCard,stamp)],reviews:[remoteRow(review,yesterday)]};
+  const energyDeck={...deck,id:'energy-deck',name:'Energy transfers',folderId:'energy-fixture'};
+  const energyCard={...oldCard,id:'energy-card',deckId:energyDeck.id,front:'Energy question',back:'Energy answer'};
+  const otherDeck={...deck,id:'other-deck',name:'Chemistry deck',folderId:'chemistry-fixture'};
+  const studyFixtures={folders:folders.map(f=>remoteRow(f,yesterday)),decks:[deck,energyDeck,otherDeck].map(d=>remoteRow(d,yesterday)),cards:[remoteRow(oldCard,yesterday),remoteRow(newCard,stamp),remoteRow(energyCard,yesterday)],reviews:[remoteRow(review,yesterday)]};
   const provider=async route=>{
     const req=route.request();const url=new URL(req.url());
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
@@ -103,9 +108,11 @@ try{
     }finally{db.close();}
   });
   const beforePractice=await readStudy();
-  await page.getByRole('button',{name:/Browse all cards/}).click();
+  await page.getByRole('button',{name:'Browse flashcards'}).click();
+  await page.locator('.revision-settings > summary').click();
   await page.getByLabel('Filter flashcards').selectOption('studied');
   await page.getByText('1 matching cards',{exact:true}).waitFor();
+  await page.getByRole('button',{name:/^Yesterday question/}).click();
   await page.getByText(/Last: .* · Good/).waitFor();
   assert.equal(await page.getByText('New question',{exact:true}).count(),1); // current card still visible, not in filtered list
   await page.getByLabel('Search questions, topics or decks').fill('yesterday');
@@ -129,7 +136,8 @@ try{
   // The browser also works with an empty scheduled queue.
   await page.goto(base+'/review?deck=study-fixture&new=0');
   await page.getByRole('heading',{name:'Nothing to revise right now'}).waitFor();
-  await page.getByRole('button',{name:/Browse all cards/}).click();
+  await page.getByRole('button',{name:'Browse flashcards'}).click();
+  await page.locator('.revision-settings > summary').click();
   await page.getByLabel('Filter flashcards').selectOption('studied');
   await page.getByRole('button',{name:'Select specific cards',exact:true}).click();
   await page.getByRole('checkbox',{name:'Select Yesterday question',exact:true}).check();
@@ -146,7 +154,7 @@ try{
   await main.getByText('New question',{exact:true}).waitFor();
   await accessibility(page,'desktop revision light theme');
   const a=await sidebar.boundingBox(),b=await main.boundingBox();
-  assert.ok(a&&b&&a.x+a.width<b.x,'Desktop sidebar must be beside the flashcard');
+  assert.ok(a&&b&&b.x+b.width<a.x,'Desktop sidebar must be on the right of the flashcard');
   assert.ok(Math.abs(a.y-b.y)<12,'Desktop panes must start on the same row');
   assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).overflowY),'auto');
   assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).position),'sticky');
@@ -155,7 +163,9 @@ try{
   await group.click();
   assert.equal(await sidebar.getByText('Yesterday question',{exact:true}).count(),0);
   await group.click();
+  await sidebar.locator('.revision-settings > summary').click();
   await sidebar.getByLabel('Filter flashcards').selectOption('studied');
+  await sidebar.getByRole('button',{name:/^Yesterday question/}).click();
   await main.getByLabel('Your answer (optional)').fill('desktop draft');
   await sidebar.getByRole('button',{name:/Practise Yesterday question/}).click();
   await main.getByRole('heading',{name:'Extra practice',exact:true}).waitFor();
@@ -163,9 +173,9 @@ try{
   assert.ok(await sidebar.getByRole('button',{name:/Practise Yesterday question/}).isDisabled());
   await main.getByRole('button',{name:'Return to revision'}).click();
   assert.equal(await main.getByLabel('Your answer (optional)').inputValue(),'desktop draft');
-  await page.getByRole('button',{name:'Hide card browser'}).click();
+  await page.getByRole('button',{name:'Hide navigator'}).click();
   assert.equal(await sidebar.count(),0);
-  await page.getByRole('button',{name:/Browse all cards/}).click();
+  await page.getByRole('button',{name:'Browse flashcards'}).click();
   await sidebar.waitFor();
   await main.getByRole('button',{name:/Show answer/}).click();
   await main.getByRole('group',{name:'How well did you recall this?'}).waitFor();
@@ -174,7 +184,43 @@ try{
   await page.getByRole('button',{name:'Switch between light and dark theme'}).click();
   await page.setViewportSize({width:320,height:780});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile revision workspace must not overflow horizontally');
+  await page.setViewportSize({width:1440,height:900});
+  // Subject folder navigation uses persisted folder hierarchy instead of card topic labels.
+  await page.goto(base+'/review?folder=physics-fixture');
+  await sidebar.getByRole('heading',{name:'Topics',exact:true}).waitFor();
+  const energy=sidebar.getByRole('button',{name:/^Energy .*decks?/});
+  const forces=sidebar.getByRole('button',{name:/^Forces .*deck/});
+  await energy.waitFor();await forces.waitFor();
+  assert.equal(await forces.getAttribute('aria-expanded'),'false');
+  assert.equal(await sidebar.getByText('Synthetic Physics',{exact:true}).count(),0);
+  assert.equal(await sidebar.getByText('Chemistry',{exact:true}).count(),0);
+  assert.equal(await sidebar.getByText('New question',{exact:true}).count(),0);
+  assert.equal(await sidebar.locator('.revision-settings').getAttribute('open'),null);
+  await forces.click();
+  await sidebar.getByRole('button',{name:/^Motion .*deck/}).click();
+  const nestedDeck=sidebar.getByRole('button',{name:/^Synthetic Physics .*cards/});
+  await nestedDeck.waitFor();
+  assert.equal(await nestedDeck.getAttribute('aria-expanded'),'false');
+  await nestedDeck.click();
+  await sidebar.getByRole('button',{name:/^Yesterday question/}).click();
+  await main.getByLabel('Your answer (optional)').fill('subject draft');
+  const beforeTopicPractice=await readStudy();
+  await sidebar.getByRole('button',{name:'Practise Yesterday question',exact:true}).click();
+  await main.getByRole('heading',{name:'Extra practice',exact:true}).waitFor();
+  await main.getByRole('button',{name:'Return to revision'}).click();
+  assert.equal(await main.getByLabel('Your answer (optional)').inputValue(),'subject draft');
+  assert.equal(await readStudy(),beforeTopicPractice);
+  await forces.click();
+  assert.equal(await sidebar.getByText('Synthetic Physics',{exact:true}).count(),0);
+  await sidebar.getByLabel('Search questions, topics or decks').fill('energy');
+  await sidebar.getByRole('button',{name:/^Energy question/}).waitFor();
+  assert.equal(await sidebar.getByText('Synthetic Physics',{exact:true}).count(),0);
+  await sidebar.getByLabel('Search questions, topics or decks').fill('');
+  await accessibility(page,'subject topic navigator');
+  await page.setViewportSize({width:320,height:780});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Topic navigator must fit mobile width');
   await page.setViewportSize({width:375,height:812});
+  console.log('Nested topics, decks, card disclosures and cross-topic search passed.');
   console.log('Desktop two-pane revision workspace, collapsible deck, persistent sidebar and mobile reflow passed.');
   console.log('Cross-day revision browser, ungraded practice, preserved draft and unchanged database passed.');
   await page.goto(base+'/');

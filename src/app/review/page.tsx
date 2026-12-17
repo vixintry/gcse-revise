@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { getDB, type CardRec, type Deck } from '@/lib/db';
+import { getDB, type CardRec, type Deck, type Folder } from '@/lib/db';
 import { makeRepo, uid } from '@/lib/repo';
 import { buildSession, currentCardId, isFinished, jumpTo, rate, skipCurrent, undo, cancelPendingRecallChecks, type Session } from '@/lib/scheduler/session';
 import { State, type Grade } from '@/lib/scheduler/fsrs';
@@ -46,6 +46,7 @@ function Review() {
   const loadToken = useRef(0);
   const [cards, setCards] = useState<Map<string, CardRec>>(new Map());
   const [decks, setDecks] = useState<Map<string, Deck>>(new Map());
+  const [folders,setFolders]=useState<Folder[]>([]);
   const [memories, setMemories] = useState<Memory[]>([]);
   const [revealed, setRevealed] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -114,6 +115,7 @@ function Review() {
       scope: new Set(all.map(c => c.id)),
       cards: new Map([...all, ...allCards.filter(c => extras.has(c.id))].map(c => [c.id, c])),
       decks: new Map(ds.map(d => [d.id, d])),
+      folders:folderRows,
     };
   }, [deckId, folderId, mode, newLimit]);
 
@@ -123,7 +125,7 @@ function Review() {
     setPreviewId(null); setPracticeIds(null); setEditing(null); setSaveError(null);
     setScopeName(batch.scopeName);
     setHistorySummary(batch.historySummary);
-    setCards(batch.cards); setDecks(batch.decks); setScopeIds(batch.scope); setMemories(batch.notes);
+    setCards(batch.cards); setDecks(batch.decks); setFolders(batch.folders); setScopeIds(batch.scope); setMemories(batch.notes);
     setSession(batch.planned); setNoMore(false); setPhase('ready');
   }, [resetCardUi]);
 
@@ -201,6 +203,7 @@ function Review() {
     return () => window.removeEventListener('keydown', onKey);
   }, [revealed, onRate, onUndo, editing, variantBusy,practiceIds,navigatorOpen]);
 
+  const areaCards=useMemo(()=>Array.from(cards.values()).filter(c=>scopeIds.has(c.id)),[cards,scopeIds]);
   const activeId = session ? (previewId ?? currentCardId(session)) : undefined;
   const card = activeId ? cards.get(activeId) : undefined;
 
@@ -288,14 +291,13 @@ function Review() {
   if (phase === 'error' || !session) return <div className="banner err" role="alert">Could not open local storage, so revision cannot start in this browser. <Link href="/">Back</Link></div>;
 
   const finished = isFinished(session);
-  const areaCards=Array.from(cards.values()).filter(c=>scopeIds.has(c.id));
   function startPractice(ids:string[]){
     if(busy.current||editing||continuing)return;
     const valid=[...new Set(ids)].filter(id=>scopeIds.has(id)&&cards.has(id)&&!(session?.recallChecks?.[id]&&session.queue.includes(id)));
     if(valid.length){setPracticeIds(valid);if(!desktop())setNavigatorOpen(false);}
   }
-  const browseButton=<button id="browse-revision-cards" className="btn" type="button" aria-expanded={navigatorOpen} aria-controls={navigatorOpen?'study-card-list':undefined} disabled={continuing||!areaCards.length} onClick={()=>{if(navigatorOpen)closeBrowser();else{setNavigatorOpen(true);requestAnimationFrame(()=>document.getElementById('revision-card-search')?.focus());}}}>{navigatorOpen?'Hide card browser':'Browse all cards ('+areaCards.length+')'}</button>;
-  const browser=navigatorOpen?<RevisionBrowser cards={areaCards} decks={decks} history={historySummary} session={session} previous={previousIds} practiceActive={Boolean(practiceIds)||Boolean(editing)} onPractice={startPractice} onScheduled={selectSessionCard} onClose={closeBrowser} onReorder={(item,delta)=>void reorderCard(item,delta)}/>:null;
+  const browseButton=<button id="browse-revision-cards" className="btn" type="button" aria-expanded={navigatorOpen} aria-controls={navigatorOpen?'study-card-list':undefined} disabled={continuing} onClick={()=>{if(navigatorOpen)closeBrowser();else{setNavigatorOpen(true);requestAnimationFrame(()=>document.getElementById('revision-card-search')?.focus());}}}>{navigatorOpen?'Hide navigator':folderId||!deckId?'Browse topics':'Browse flashcards'}</button>;
+  const browser=navigatorOpen?<RevisionBrowser key={folderId??deckId??'all'} cards={areaCards} decks={decks} folders={folders} folderId={folderId} deckId={deckId} scopeName={scopeName} history={historySummary} session={session} previous={previousIds} practiceActive={Boolean(practiceIds)||Boolean(editing)} onPractice={startPractice} onScheduled={selectSessionCard} onClose={closeBrowser} onReorder={(item,delta)=>void reorderCard(item,delta)}/>:null;
   const workspace=(content:React.ReactNode)=><div className={'revision-workspace'+(navigatorOpen?' with-browser':'')}>
     <header className="revision-workspace-header">
       <div className="revision-breadcrumb"><Link href="/">Dashboard</Link><span aria-hidden="true">/</span><span>{scopeName}</span><span aria-hidden="true">/</span><strong>Flashcards</strong></div>
@@ -431,4 +433,5 @@ function Review() {
 export default function ReviewPage() {
   return <Suspense fallback={<p className="muted">Loading…</p>}><Review /></Suspense>;
 }
+
 

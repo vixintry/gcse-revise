@@ -264,3 +264,55 @@ kbd { padding:.12rem .36rem; border-color:var(--control-border); font-size:.72re
   .brand-mark { background:ButtonText; }
   .brand-mark i { background:ButtonFace; }
 }
+
+/* Compact right-hand topic navigator. Folders and decks are disclosure rows, not
+   a long, flat collection of card controls. Open branches alone render cards. */
+.revision-navigator { padding:1rem; display:flex; flex-direction:column; gap:.65rem; }
+.revision-navigator .revision-browser-heading h2 { font-size:1.15rem; }
+.revision-navigator .revision-summary { font-size:.77rem; color:var(--muted); margin:0; }
+.revision-navigator .revision-search { margin-top:.15rem; }
+.revision-navigator .revision-search input { min-width:0; }
+.revision-settings { border-bottom:1px solid var(--line); padding:0 .1rem .55rem; }
+.revision-settings > summary { font-size:.81rem; font-weight:600; color:var(--muted); padding:.28rem 0; }
+.revision-settings-body { display:grid; gap:.65rem; padding:.5rem .2rem .35rem; }
+.revision-settings-body p,.revision-match-count { margin:0; }
+.revision-topic-list,.revision-node-children { list-style:none; margin:0; padding:0; min-width:0; }
+.revision-topic-list { display:grid; gap:.4rem; }
+.revision-nav-node { min-width:0; }
+.revision-node-heading { display:grid; grid-template-columns:1.25rem minmax(0,1fr) 1rem; align-items:center; gap:.65rem; text-align:left; font:inherit; width:100%; min-height:52px; background:transparent; color:var(--ink); border:1px solid transparent; padding:.62rem .55rem; border-radius:9px; cursor:pointer; }
+.revision-nav-folder > .revision-node-heading { background:var(--quiet); }
+.revision-node-heading:hover { border-color:var(--line); background:var(--quiet); }
+.revision-nav-node.contains-current > .revision-node-heading { background:var(--accent-soft); border-color:var(--accent); }
+.revision-node-text { display:grid; gap:.13rem; min-width:0; overflow-wrap:anywhere; }
+.revision-node-text b { font-size:.88rem; font-weight:650; line-height:1.3; }
+.revision-node-text small { font-size:.71rem; color:var(--muted); line-height:1.35; }
+.revision-node-icon { position:relative; display:block; width:17px; height:13px; border:1.5px solid var(--muted); border-radius:3px; }
+.revision-nav-folder > .revision-node-heading .revision-node-icon::before { content:''; position:absolute; top:-4px; left:0; width:7px; height:4px; border:1.5px solid var(--muted); border-bottom:0; border-radius:2px 2px 0 0; background:var(--quiet); }
+.revision-nav-deck > .revision-node-heading .revision-node-icon::after { content:''; position:absolute; top:3px; left:3px; width:8px; height:1.5px; background:var(--muted); box-shadow:0 3px var(--muted); }
+.revision-chevron { width:7px; height:7px; border-right:1.6px solid currentColor; border-bottom:1.6px solid currentColor; transform:rotate(-45deg); color:var(--muted); justify-self:center; }
+[aria-expanded='true'] > .revision-chevron { transform:rotate(45deg); }
+.revision-node-children { border-inline-start:1px solid var(--line); margin:.25rem 0 .3rem .65rem; padding-inline-start:.6rem; display:grid; gap:.2rem; }
+.revision-node-children .revision-node-children { margin-inline-start:.4rem; padding-inline-start:.4rem; }
+.revision-deck-content { padding:.15rem .1rem .3rem; }
+.revision-deck-practice.btn { font-size:.75rem; color:var(--accent); background:transparent; border-color:transparent; min-height:30px; padding-inline:.45rem; }
+.revision-navigator .revision-card-list { gap:.15rem; padding:0; }
+.revision-navigator .revision-card-row { display:block; padding:.1rem .18rem; border:1px solid transparent; border-radius:7px; }
+.revision-navigator .revision-card-row + .revision-card-row { border-top-color:var(--line); }
+.revision-navigator .revision-card-row.current { border:1px solid var(--accent); }
+.revision-card-line { display:flex; gap:.25rem; align-items:center; }
+.revision-card-line > input { flex:none; margin-inline-start:.3rem; }
+.revision-card-toggle { min-width:0; flex:1; width:100%; display:grid; grid-template-columns:minmax(0,1fr) 1rem; gap:.5rem; text-align:left; align-items:center; font:inherit; color:var(--ink); background:transparent; border:0; padding:.55rem .35rem; cursor:pointer; }
+.revision-card-toggle b { display:block; font-size:.81rem; font-weight:550; line-height:1.35; }
+.revision-card-toggle small { display:block; color:var(--muted); font-size:.7rem; margin-top:.2rem; }
+.revision-card-detail { display:grid; gap:.25rem; border-top:1px solid var(--line); padding:.5rem .35rem; }
+.revision-card-detail .small { font-size:.72rem; }
+.revision-card-detail .revision-row-actions { gap:.55rem; }
+.revision-empty { color:var(--muted); font-size:.78rem; padding:.55rem .4rem; }
+@media(min-width:1000px) {
+  .revision-workspace.with-browser { grid-template-columns:minmax(0,1fr) minmax(300px,350px); gap:1.8rem; }
+  .revision-workspace.with-browser > .revision-sidebar { grid-column:2; grid-row:2; }
+  .revision-workspace.with-browser > .revision-content { grid-column:1; grid-row:2; }
+}
+@media(forced-colors:active) {
+  .revision-nav-node.contains-current > .revision-node-heading,.revision-navigator .revision-card-row.current { border:2px solid Highlight; }
+}

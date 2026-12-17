@@ -75,7 +75,7 @@ try{
   await accessibility(page,'sign-in');
   await password.fill('synthetic-wrong');
   await password.press('Enter');
-  await page.getByRole('alert').filter({hasText:'Invalid login credentials'}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Could not complete the account request'}).waitFor();
   assert.equal(await password.inputValue(),'');
   await password.fill('synthetic-password');
   assert.equal(await page.getByRole('button',{name:'Create account',exact:true}).count(),0);

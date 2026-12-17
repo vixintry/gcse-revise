@@ -6,6 +6,7 @@ import './design.css';
 import { PublicGate } from '@/components/PublicGate';
 import { PUBLIC_MODE } from '@/lib/public-mode';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { StudyNavLinks } from '@/components/StudyNavLinks';
 import { SyncBadge, SyncProvider } from '@/components/SyncProvider';
 
 export const metadata: Metadata = { title: 'Retain: GCSE revision', description: 'Adaptive spaced-repetition flashcards for GCSE revision' };
@@ -24,7 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <header className="nav">
           <nav className="nav-in" aria-label="Main navigation">
             <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span>Retain</Link>
-            <span className="row nav-links"><Link href="/" className="small">Dashboard</Link>{PUBLIC_MODE&&<Link href="/catalog" className="small">Library</Link>}<Link href="/plan" className="small">Plan</Link><Link href="/memory" className="small">Notes</Link><SyncBadge /><ThemeToggle /></span>
+            <span className="row nav-links"><StudyNavLinks /><SyncBadge /><ThemeToggle /></span>
           </nav>
         </header>
         <main id="main-content" tabIndex={-1} className="wrap"><PublicGate>{children}</PublicGate></main>

@@ -9,6 +9,7 @@ import { GapsPanel } from '@/components/GapsPanel';
 import { FolderTree } from '@/components/FolderTree';
 import { TopicImport } from '@/components/TopicImport';
 import { useSync } from '@/components/SyncProvider';
+import { LibraryOverview, StudyChart } from '@/components/StudyVisuals';
 import { DAY, accuracyByDay, countCards, deckAccuracy, estimatedRetention, recommend, upcomingWorkload } from '@/lib/stats';
 
 export default function Dashboard() {
@@ -73,23 +74,18 @@ export default function Dashboard() {
   return (
     <div className="dashboard">
       {storageError && <div className="banner err" role="alert">{storageError}</div>}
-      <header className="dashboard-intro">
-        <div>
+      <header className="panel dashboard-intro study-hero">
+        <div className="study-hero-copy">
           <h1>Dashboard</h1>
-          <p className="muted">{counts.due > 0 ? `${counts.due} card${counts.due === 1 ? '' : 's'} due` : 'Nothing due right now'}</p>
+          <div className="hero-due"><strong className="num">{counts.due.toLocaleString('en-GB')}</strong><span>{counts.due===1?'card due':'cards due'}</span></div>
           <p className="small muted">{snap.state==='idle'&&snap.lastSyncAt&&snap.pending===0?'Your local library is synced to the cloud.':snap.state==='unconfigured'||snap.state==='signed_out'?'Data is stored on this device. Sign in to enable cloud sync.':'Data is saved on this device. Check Cloud sync for upload status.'}</p>
+          <div className="row dashboard-actions">
+            <Link className="btn primary study-start" href="/review?mode=due">Start revision <span aria-hidden="true">→</span></Link>
+            <Link className="btn" href="/review?mode=weak">Weak cards</Link>
+          </div>
         </div>
-        <div className="row dashboard-actions">
-          <Link className="btn primary" href="/review?mode=due">Start revision <span aria-hidden="true">→</span></Link>
-          <Link className="btn" href="/review?mode=weak">Weak cards</Link>
-        </div>
+        <LibraryOverview counts={counts}/>
       </header>
-
-      <div className="panel stats num dashboard-stats">
-        {([['Total', counts.total], ['New', counts.new], ['Learning', counts.learning], ['Young', counts.young], ['Mature', counts.mature]] as const).map(([k, v]) => (
-          <div className="stat" key={k}><b>{v}</b><span>{k}</span></div>
-        ))}
-      </div>
 
       {PUBLIC_MODE&&cards.length===0&&<section className="panel stack"><h2>Start with your first topic</h2><p>Import a question-and-answer collection, create a deck manually, or browse the reviewed GCSE library. Your progress belongs to your account.</p><div className="row"><Link className="btn primary" href="/catalog">Browse GCSE library</Link><Link className="btn" href="/plan/create">Create revision plan</Link></div></section>}
 
@@ -156,22 +152,25 @@ export default function Dashboard() {
       <div className="grid dashboard-charts">
         <section className="panel">
           <h2>Recall, last 14 days</h2>
-          <div className="bars" role="img" aria-label={`First-try recall per day. ${totalAttempts ? Math.round((100 * totalPassed) / totalAttempts) + '% overall' : 'No reviews yet'}`}>
-            {accuracy.map((d) => (
-              <div key={d.date} className={d.attempts ? '' : 'empty'} style={{ height: d.attempts ? `${Math.max(4, (100 * d.passed) / d.attempts)}%` : undefined }}
-                title={d.attempts ? `${d.date}: ${d.passed}/${d.attempts} recalled first time` : `${d.date}: no reviews`} />
-            ))}
-          </div>
+          <div className="chart-headline num">{totalAttempts?Math.round(100*totalPassed/totalAttempts)+'%':'—'}<span>First-try recall</span></div>
+          <StudyChart label="Daily first-try recall" max={100} defaultIndex={accuracy.length-1} points={accuracy.map((d,i)=>({
+            key:d.date,
+            label:new Date(d.date+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}),
+            tick:i%3===0||i===accuracy.length-1?String(Number(d.date.slice(-2))):'',
+            value:d.attempts?100*d.passed/d.attempts:null,
+            detail:d.attempts?d.passed+' of '+d.attempts+' recalled ('+Math.round(100*d.passed/d.attempts)+'%)':'No reviews',
+          }))}/>
           <p className="small muted" style={{ marginTop: 8 }}>
-            {totalAttempts ? `${Math.round((100 * totalPassed) / totalAttempts)}% recalled first time (${totalPassed} of ${totalAttempts}). Hard counts as recalled.` : 'No reviews yet.'}
+            {totalAttempts ? `${totalPassed} of ${totalAttempts} first attempts recalled. Hard counts as recalled.` : 'No reviews yet.'}
           </p>
         </section>
         <section className="panel">
           <h2>Next 7 days</h2>
-          <div className="bars" role="img" aria-label={`Reviews due over the next 7 days: ${workload.join(', ')}`}>
-            {workload.map((n, i) => <div key={i} className={n ? '' : 'empty'} style={{ height: n ? `${Math.max(6, (100 * n) / maxWork)}%` : undefined }} title={`${dayLabel(i)}: ${n}`} />)}
-          </div>
-          <div className="bar-labels">{workload.map((_, i) => <span key={i}>{dayLabel(i)}</span>)}</div>
+          <div className="chart-headline num">{workload.reduce((sum,n)=>sum+n,0).toLocaleString('en-GB')}<span>Scheduled reviews</span></div>
+          <StudyChart label="Scheduled reviews by day" max={maxWork} defaultIndex={0} points={workload.map((n,i)=>({
+            key:String(i),label:dayLabel(i),tick:dayLabel(i),value:n,
+            detail:n+' scheduled '+(n===1?'review':'reviews'),
+          }))}/>
           <p className="small muted" style={{ marginTop: 8 }}>
             Estimated retention: {retention === null ? 'not enough data' : `${Math.round(retention * 100)}%`} <span className="badge">model estimate</span> It is the scheduler's prediction, not a test result.
           </p>

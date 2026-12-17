@@ -17,6 +17,7 @@ import { addRecallChecks, readRecallSetting } from '@/lib/scheduler/adaptive-rec
 import {latestCardHistory,type CardHistorySummary} from '@/lib/scheduler/revision-browser';
 import {RevisionBrowser} from '@/components/RevisionBrowser';
 import {ExtraPractice} from '@/components/ExtraPractice';
+import {StudyProgress} from '@/components/StudyVisuals';
 
 type AIState = { kind: string; text?: string; verdict?: string; error?: string; loading?: boolean } | null;
 
@@ -307,7 +308,6 @@ function Review() {
     <div className="revision-content" id="revision-content" tabIndex={-1}>{content}</div>
   </div>;
   if(practiceIds)return workspace(<ExtraPractice ids={practiceIds} cards={cards} decks={decks} onReturn={leavePractice}/>);
-  const pct = session.total ? Math.round((100 * (session.done.length + session.skipped.length)) / session.total) : 0;
 
   if (session.total === 0) {
     return workspace(
@@ -327,7 +327,8 @@ function Review() {
     const ok = first.filter((g) => g >= 3).length;
     const difficult=Object.entries(session.progress).filter(([id,p])=>scopeIds.has(id)&&p.grades.some(g=>g<=2)).map(([id])=>id);
     return workspace(
-      <div className="panel stack study">
+      <div className="panel stack study completion-panel">
+        <span className="completion-mark" aria-hidden="true" />
         <h1>Batch {batchNumber} complete</h1>
         <p>{session.done.length} of {session.total} cards completed; {session.skipped.length} skipped. You rated {ok} of {first.length} regular cards Good/Easy first time{first.length ? ` (${Math.round((100 * ok) / first.length)}%)` : ''}.</p>
         {checks.length>0&&<p>Adaptive recall checks: {checks.filter(g=>g>=3).length}/{checks.length} Good or Easy. Weak checks are scheduled for follow-up.</p>}
@@ -362,14 +363,14 @@ function Review() {
     <div className="study stack">
       <div className="revision-title row between"><div><p className="small muted revision-mode">{mode==='weak'?'Weak-card revision':'Scheduled revision'}</p><h1>{scopeName}</h1></div><Link className="btn sm" href="/">End session</Link></div>
       <div className="row between revision-progress-copy small muted"><span className="num">Batch {batchNumber} · Card {Math.max(1, session.order.indexOf(card.id) + 1)} of {session.total}</span><span className="num">{session.done.length} done · {session.skipped.length} skipped</span></div>
-      <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Session progress"><i style={{ width: `${pct}%` }} /></div>
+      <StudyProgress done={session.done.length} skipped={session.skipped.length} total={session.total}/>
 
       {previewId && <div className="banner warn row between"><span>Previewing a card you have already completed or skipped. It will not be rated again.</span><button className="btn sm" onClick={() => { setPreviewId(null); resetCardUi(); }}>Return to current card</button></div>}
       <div className="panel review-card">
       <div className="card-face" aria-live="polite">
         <div className="row between card-face-toolbar"><span className="small muted">{decks.get(card.deckId)?.name}</span><button type="button" className="btn sm" disabled={ai?.loading||variantBusy} onClick={() => { if (!busy.current) { setSaveError(null); if(!desktop())setNavigatorOpen(false); setEditing({ id: card.id, front: card.front, back: card.back, topic: card.topic ?? '' }); } }}>Edit card</button></div>
         {session.recallChecks?.[card.id]&&<div className="small muted"><span className="badge">Recall check</span> A quick verification from earlier revision. Good/Easy won't move the due date.</div>}
-        <div className="question-block"><div className="card-label">Question</div><div className="card-q"><Rich text={variant?.id===card.id?variant.front:card.front} /></div></div>
+        <div key={card.id} className="question-block"><div className="card-label">Question</div><div className="card-q"><Rich text={variant?.id===card.id?variant.front:card.front} /></div></div>
         {variant?.id===card.id&&<div className="small muted">AI rewording (may be imperfect). {!revealed&&<button className="btn sm" onClick={()=>{setVariant(null);setAnswer('');}}>Use original</button>}</div>}
         {revealed && <div className="card-a"><div className="card-label">Answer</div><Rich text={card.back} /></div>}
         {revealed && card.attribution && <div className="small muted">Source: {/^https:\/\//.test(card.sourceUrl ?? '') ? <a href={card.sourceUrl} target="_blank" rel="noreferrer noopener">{card.attribution}</a> : card.attribution}</div>}

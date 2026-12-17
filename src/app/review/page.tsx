@@ -309,6 +309,7 @@ function Review() {
     const first = Object.entries(session.progress).filter(([id])=>!session.recallChecks?.[id]).map(([,p])=>p.grades[0]);
     const checks=Object.entries(session.progress).filter(([id])=>session.recallChecks?.[id]).map(([,p])=>p.grades[0]);
     const ok = first.filter((g) => g >= 3).length;
+    const difficult=Object.entries(session.progress).filter(([id,p])=>scopeIds.has(id)&&p.grades.some(g=>g<=2)).map(([id])=>id);
     return (
       <div className="panel stack study">
         <h1>Batch {batchNumber} complete</h1>
@@ -319,6 +320,7 @@ function Review() {
         {noMore ? <p role="status">No more eligible cards in this revision area right now.</p> : <p className="muted small">{remaining > 0 ? 'More cards are available in this revision area. Continue without returning to the dashboard.' : 'You can check for any remaining eligible cards without leaving revision.'}</p>}
         <div className="row">
           {!noMore && <button type="button" className="btn primary" onClick={() => void continueBatch()} disabled={continuing}>{continuing ? 'Loading next batch…' : 'Continue with next set'}</button>}
+          {difficult.length>0&&<button type="button" className="btn" disabled={continuing} onClick={()=>startPractice(difficult)}>Retry difficult cards ({difficult.length})</button>}
           {browseButton}<Link className={noMore ? 'btn primary' : 'btn'} href="/">Finish revision</Link>
           <button className="btn" onClick={onUndo} disabled={continuing || !session.steps.length}>Undo last action</button>
         </div>{browser}

@@ -121,6 +121,7 @@ try{
   await page.getByRole('button',{name:/Show practice answer/}).click();
   await page.getByRole('button',{name:/^Good/}).click();
   await page.getByRole('heading',{name:'Extra practice complete'}).waitFor();
+  await page.getByRole('button',{name:'Retry difficult cards (1)',exact:true}).waitFor();
   await page.getByRole('button',{name:'Resume scheduled revision'}).click();
   await answer.waitFor();
   assert.equal(await answer.inputValue(),'unfinished scheduled answer');
@@ -130,7 +131,9 @@ try{
   await page.getByRole('heading',{name:'Nothing to revise right now'}).waitFor();
   await page.getByRole('button',{name:/Browse all cards/}).click();
   await page.getByRole('button',{name:'Previously studied',exact:true}).click();
-  await page.getByRole('button',{name:'Practise these 1 cards',exact:true}).click();
+  await page.getByRole('button',{name:'Select specific cards',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Select Yesterday question',exact:true}).check();
+  await page.getByRole('button',{name:'Practise selected (1)',exact:true}).click();
   await page.getByRole('heading',{name:'Extra practice',exact:true}).waitFor();
   await page.getByRole('button',{name:'Return to revision'}).click();
   await page.getByRole('heading',{name:'Nothing to revise right now'}).waitFor();

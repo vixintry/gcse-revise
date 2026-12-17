@@ -14,6 +14,7 @@ export function hostedSessionStorage(tab:KV,shared:KV,newGeneration=()=>crypto.r
   }
   current();
   return {
+    generation(){return shared.getItem(LOGOUT_KEY)??'';},
     getItem(key){current();return tab.getItem(key);},
     setItem(key,value){current();tab.setItem(key,value);},
     removeItem(key){

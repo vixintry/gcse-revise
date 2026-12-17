@@ -40,6 +40,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       if(event.key===LOGOUT_KEY||event.key===null){
         window.sessionStorage.removeItem(SESSION_KEY);
         m?.stop();
+        setTokenProvider(null);setPrivacyReader(null);
         window.location.reload();
       }
     };

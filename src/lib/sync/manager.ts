@@ -25,6 +25,7 @@ export class SyncManager {
   private snap: SyncSnapshot;
   private listeners = new Set<() => void>();
   private running = false;
+  private stopped = false;
   private accountGeneration = 0;
   private again = false;
   private failures = 0;
@@ -53,6 +54,7 @@ export class SyncManager {
 
   // ---- lifecycle ----
   start(): void {
+    this.stopped=false;
     void this.refreshPending().then(async () => {
       const saved = (await this.db.meta.get('clockOffset').catch(() => undefined))?.value;
       if (typeof saved === 'number') this.clock.setOffset(saved);
@@ -69,32 +71,37 @@ export class SyncManager {
   }
 
   stop(): void {
+    this.stopped=true;this.accountGeneration++;this.again=false;
     if (this.interval) clearInterval(this.interval);
+    this.interval=null;
     this.cleanup.forEach((f) => f());
     this.cleanup = [];
     if (this.timer) this.timers.clearTimeout(this.timer);
     if (this.retryTimer) this.timers.clearTimeout(this.retryTimer);
+    this.timer=null;this.retryTimer=null;
   }
 
   /** Every 10s: update the unsynced count, and sync if there is something to send or it has been a minute. */
   async tick(): Promise<void> {
     await this.refreshPending();
-    if (!this.remote?.session() || this.running || this.retryTimer || NEEDS_PERSON.includes(this.snap.state)) return;
+    if (this.stopped || !this.remote?.session() || this.running || this.retryTimer || NEEDS_PERSON.includes(this.snap.state)) return;
     if (this.snap.pending > 0 || this.timers.now() - (this.snap.lastSyncAt ?? 0) > 60_000) this.requestSync(0);
   }
 
   async refreshPending(): Promise<void> {
-    try { this.set({ pending: await pendingCount(this.db) }); } catch { /* database closed: ignore */ }
+    if(this.stopped)return;
+    try { const pending=await pendingCount(this.db);if(!this.stopped)this.set({ pending }); } catch { /* database closed: ignore */ }
   }
 
   requestSync(delayMs = 1500): void {
+    if(this.stopped)return;
     if (this.timer) this.timers.clearTimeout(this.timer);
     this.timer = this.timers.setTimeout(() => { this.timer = null; void this.syncNow(); }, delayMs);
   }
 
   /** Run one sync now. Never throws: problems are reported through the snapshot. */
   async syncNow(): Promise<void> {
-    if (!this.remote) return;
+    if (this.stopped||!this.remote) return;
     if (this.running) { this.again = true; return; }
     if (!this.remote.session()) { this.set({ state: 'signed_out', email: undefined }); return; }
     if (this.retryTimer) { this.timers.clearTimeout(this.retryTimer); this.retryTimer = null; }
@@ -112,7 +119,7 @@ export class SyncManager {
     } finally {
       this.running = false;
       await this.refreshPending();
-      if (this.again) { this.again = false; this.requestSync(0); }
+      if (!this.stopped&&this.again) { this.again = false; this.requestSync(0); }
     }
   }
 

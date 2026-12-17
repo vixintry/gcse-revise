@@ -19,6 +19,30 @@ describe('hosted session storage',()=>{
     expect(shared.getItem(LOGOUT_KEY)).toBe('new-generation');
     expect(b.getItem(SESSION_KEY)).toBeNull();
   });
+  it('does not resurrect an in-flight login after another tab signs out',async()=>{
+    const shared=storage(),a=hostedSessionStorage(storage(),shared,()=> 'logout'),b=hostedSessionStorage(storage(),shared);
+    let resolve!: (r:Response)=>void;
+    const remote=new SupabaseRemote({url:'https://example.invalid',anonKey:'synthetic',storage:b,lockAccount:true,fetch:async()=>new Promise<Response>(r=>{resolve=r;})});
+    const login=remote.signIn('synthetic@example.invalid','password');
+    a.removeItem(SESSION_KEY);
+    resolve(new Response(JSON.stringify({access_token:'new',refresh_token:'new-r',expires_in:3600,user:{id:'a'}})));
+    await expect(login).rejects.toMatchObject({code:'auth_expired'});
+    expect(remote.session()).toBeNull();
+  });
+  it('rejects a late successful authenticated response after cross-tab sign-out',async()=>{
+    const shared=storage(),a=hostedSessionStorage(storage(),shared,()=> 'logout'),b=hostedSessionStorage(storage(),shared);
+    b.setItem(SESSION_KEY,JSON.stringify({access_token:'old',refresh_token:'old-r',expires_at:Date.now()/1000+3600,user:{id:'a'}}));
+    let resolve!:(r:Response)=>void;
+    let started!:()=>void;
+    const sent=new Promise<void>(r=>{started=r;});
+    const remote=new SupabaseRemote({url:'https://example.invalid',anonKey:'synthetic',storage:b,lockAccount:true,fetch:async()=>new Promise<Response>(r=>{resolve=r;started();})});
+    const pull=remote.pull('cards',null,0,10);
+    await sent;
+    a.removeItem(SESSION_KEY);
+    resolve(new Response(JSON.stringify([{id:'synthetic'}])));
+    await expect(pull).rejects.toMatchObject({code:'auth_expired'});
+    expect(remote.session()).toBeNull();
+  });
   it('coalesces simultaneous refresh requests in one remote',async()=>{
     const kv=storage();kv.setItem(SESSION_KEY,JSON.stringify({access_token:'old',refresh_token:'old-r',expires_at:0,user:{id:'a'}}));
     let calls=0;

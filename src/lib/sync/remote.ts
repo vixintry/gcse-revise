@@ -30,7 +30,7 @@ export interface Remote {
 export type SupportKind='feedback'|'deletion'|'privacy_rights'|'privacy_complaint';
 export interface SupportReceipt {kind:SupportKind;request_day:string;created_at:string;status:'received'|'acknowledged'|'closed';acknowledged_at:string|null;resolved_at:string|null}
 export interface Session { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email?: string } }
-export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
+export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; generation?(): string }
 
 const SESSION_KEY = 'retain.session';
 
@@ -66,6 +66,12 @@ export class SupabaseRemote implements Remote {
     this.cfg.storage.setItem(SESSION_KEY, JSON.stringify(s));
   }
   private clear() { this.sessionEpoch++; this.cfg.storage.removeItem(SESSION_KEY); }
+  private stamp(){return {epoch:this.sessionEpoch,generation:this.cfg.storage.generation?.()};}
+  private unchanged(stamp:{epoch:number;generation?:string}){return stamp.epoch===this.sessionEpoch&&stamp.generation===this.cfg.storage.generation?.();}
+  /** Reject a late response after this tab or another tab signed out. */
+  private assertCurrent(stamp:{epoch:number;generation?:string},owner?:string){
+    if(this.cfg.lockAccount&&(!this.unchanged(stamp)||(owner!==undefined&&this.session()?.user.id!==owner)))throw new SyncError('auth_expired','Your login changed. Sign in again.');
+  }
 
   private toSession(d: any): Session {
     if (typeof d?.access_token!=='string'||!d.access_token||typeof d?.refresh_token!=='string'||!d.refresh_token||typeof d?.user?.id!=='string'||!d.user.id) throw new SyncError('rejected', 'Unexpected response from the sign-in service.');
@@ -84,11 +90,11 @@ export class SupabaseRemote implements Remote {
   }
 
   async signIn(email: string, password: string): Promise<Session> {
-    const epoch = this.sessionEpoch;
+    const stamp=this.stamp();
     const prior = this.cfg.storage.getItem(SESSION_KEY);
     const res = await this.request('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) }, false);
     const s = this.toSession(await res.json().catch(() => null));
-    if (this.cfg.lockAccount && (epoch !== this.sessionEpoch || prior !== this.cfg.storage.getItem(SESSION_KEY))) throw new SyncError('auth_expired', 'Your login changed. Sign in again.');
+    if (this.cfg.lockAccount && (!this.unchanged(stamp) || prior !== this.cfg.storage.getItem(SESSION_KEY))) throw new SyncError('auth_expired', 'Your login changed. Sign in again.');
     this.save(s);
     return s;
   }
@@ -109,10 +115,12 @@ export class SupabaseRemote implements Remote {
   }
 
   private async refreshOnce(s: Session): Promise<Session> {
+    const stamp=this.stamp();
     let res: Response;
     try {
       res = await this.request('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: s.refresh_token }) }, false);
     } catch (e) {
+      this.assertCurrent(stamp,s.user.id);
       if (e instanceof SyncError && e.code === 'rejected') {
         const current = this.session();
         if (this.cfg.lockAccount && current && current.user.id === s.user.id && current.refresh_token !== s.refresh_token) return current;
@@ -122,6 +130,7 @@ export class SupabaseRemote implements Remote {
       throw e;
     }
     const next = this.toSession(await res.json().catch(() => null));
+    this.assertCurrent(stamp,s.user.id);
     if (this.cfg.lockAccount && this.session()?.refresh_token !== s.refresh_token) {
       // Never resurrect a session after sign-out or overwrite a newer refresh in another tab.
       const current=this.session();
@@ -173,14 +182,17 @@ export class SupabaseRemote implements Remote {
   /** One request with consistent error mapping. `auth` adds the signed-in user's token and retries once after a refresh. */
   private async request(path: string, init: RequestInit, auth: boolean, retried = false): Promise<Response> {
     const headers: Record<string, string> = { apikey: this.cfg.anonKey, 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) };
+    const stamp=this.stamp();
     const sentSession = auth ? await this.validSession() : undefined;
+    if(sentSession)this.assertCurrent(stamp,sentSession.user.id);
     if (sentSession) headers.Authorization = `Bearer ${sentSession.access_token}`;
     let res: Response;
     try {
-      res = await this.doFetch(`${this.cfg.url}${path}`, { ...init, headers, cache: 'no-store', redirect: 'error' });
+      res = await this.doFetch(`${this.cfg.url}${path}`, { ...init, headers, cache: 'no-store', redirect: 'error', credentials:'omit', referrerPolicy:'no-referrer', signal:init.signal??AbortSignal.timeout(20000) });
     } catch {
       throw new SyncError('offline', 'Could not reach the cloud. Your changes are saved on this device.', true);
     }
+    if(sentSession)this.assertCurrent(stamp,sentSession.user.id);
     if (res.ok) return res;
     if (res.status === 401 && auth) {
       const s = this.session();
@@ -198,7 +210,7 @@ export class SupabaseRemote implements Remote {
     if (res.status === 429) throw new SyncError('rate_limited', 'The cloud is rate limiting requests. Retrying shortly.', true);
     if (res.status >= 500) throw new SyncError('server', 'The cloud had a problem. Retrying shortly.', true);
     if (path.startsWith('/rest/') && (res.status === 404 || body?.code === 'PGRST205' || body?.code === '42P01')) throw new SyncError('setup_needed', `Cloud setup error: ${new URL(this.cfg.url).hostname} · ${path.split('?')[0]} · HTTP ${res.status}${typeof body?.code === 'string' && /^[A-Z0-9_]{1,20}$/.test(body.code) ? ` (${body.code})` : ''}. Check that this is your intended project, that the SQL migrations were applied, and that the endpoint is available to authenticated users.`);
-    throw new SyncError('rejected', msg);
+    throw new SyncError('rejected', this.cfg.lockAccount ? (path.startsWith('/auth/')?'Could not complete the account request. Check your credentials or contact support.':'The cloud rejected the request. Check your connection or contact support.') : msg);
   }
 
   /** Revoke other refresh sessions without clearing this device's current session. */
@@ -281,7 +293,9 @@ export class SupabaseRemote implements Remote {
     const q = new URLSearchParams({ select: 'id,updated_at,deleted_at,data,server_updated_at', order: 'server_updated_at.asc,id.asc', limit: String(limit), offset: String(offset) });
     if (since) q.set('server_updated_at', `gte.${since}`);
     const res = await this.request(`/rest/v1/${table}?${q}`, { method: 'GET' }, true);
+    const stamp=this.stamp(),owner=this.session()?.user.id;
     const rows = await res.json().catch(() => null);
+    this.assertCurrent(stamp,owner);
     if (!Array.isArray(rows)) throw new SyncError('server', 'Unexpected response from the cloud.', true);
     return rows as RemoteRow[];
   }

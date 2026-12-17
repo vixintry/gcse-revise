@@ -38,8 +38,8 @@ export default function DeckPage() {
   };
 
   return (
-    <div className="stack">
-      <div className="row between">
+    <div className="deck-page stack">
+      <div className="row between deck-page-header">
         <div>
           <Link href="/" className="small">← Dashboard</Link>
           <h1>{deck.name}</h1>
@@ -48,6 +48,7 @@ export default function DeckPage() {
         <div className="row">
           <Link className="btn primary" href={`/review?deck=${deck.id}&mode=due`}>Revise this deck</Link>
           <Link className="btn" href={`/review?deck=${deck.id}&browse=1&mode=due`}>Browse and practise cards</Link>
+          <a className="btn" href="#deck-tools">Add or import cards</a>
           <button className="btn danger" onClick={() => {
             if (confirm(`Delete "${deck.name}" and its ${cards.length} cards? Review history is kept. This cannot be undone.`))
               run(async () => { await repo().deleteDeck(deck.id); router.push('/'); }, 'Could not delete deck');
@@ -56,31 +57,10 @@ export default function DeckPage() {
       </div>
       {error && <div className="banner err" role="alert">{error}</div>}
 
-      <section className="panel stack">
-        <h2>Add a card</h2>
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); run(async () => { await repo().addCards(deck.id, [{ front, back, topic }]); setFront(''); setBack(''); }, 'Could not add card'); }}>
-          <div><label htmlFor="f">Question</label><input id="f" value={front} onChange={(e) => setFront(e.target.value)} placeholder="What is the function of the nucleus?  (maths: $x^2$)" maxLength={300} required /></div>
-          <div><label htmlFor="b">Answer</label><textarea id="b" rows={2} value={back} onChange={(e) => setBack(e.target.value)} maxLength={600} required /></div>
-          <div><label htmlFor="t">Topic (optional)</label><input id="t" list="topics" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. negative feedback" maxLength={60} /><datalist id="topics">{[...new Set(cards.map((c) => c.topic).filter(Boolean))].map((t) => <option key={t} value={t} />)}</datalist><p className="small muted" style={{ marginTop: 4 }}>Cards with the same topic are grouped so the app can spot recurring weak areas.</p></div>
-          <div><button className="btn primary" type="submit">Add card</button></div>
-        </form>
-      </section>
-
-      <OakImport
-        deck={deck} existingFronts={cards.map((c) => c.front)}
-        onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)}
-        onUseAsNotes={(text, attribution) => {
-          setIncoming({ text, attribution, n: Date.now() });
-          setTimeout(() => document.getElementById('src')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
-        }}
-      />
-
-      <BulkCardImport existingFronts={cards.map(c=>c.front)} onAdd={items=>repo().addCards(deck.id,items).then(()=>undefined)} />
-      <GeneratePanel deck={deck} existingFronts={cards.map((c) => c.front)} incoming={incoming} onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)} />
-
-      <section className="panel">
+      <div className="deck-columns">
+      <section className="panel deck-cards">
         <div className="row between"><h2>Cards</h2><span className="small muted">Drag or use arrows to reorder</span></div>
-        {cards.length === 0 && <p className="muted">No cards yet. Add one above or generate some from your notes.</p>}
+        {cards.length === 0 && <p className="muted">No cards yet. Add one manually or import a set.</p>}
         <ul className="list">
           {cards.map((c: CardRec, i) => (
             <li key={c.id} className={dropCard === c.id ? 'drop-target' : ''}
@@ -121,6 +101,32 @@ export default function DeckPage() {
           ))}
         </ul>
       </section>
+      <aside id="deck-tools" className="deck-tools stack" aria-label="Add and import flashcards">
+      <section className="panel stack">
+        <h2>Add a card</h2>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); run(async () => { await repo().addCards(deck.id, [{ front, back, topic }]); setFront(''); setBack(''); }, 'Could not add card'); }}>
+          <div><label htmlFor="f">Question</label><input id="f" value={front} onChange={(e) => setFront(e.target.value)} placeholder="What is the function of the nucleus?  (maths: $x^2$)" maxLength={300} required /></div>
+          <div><label htmlFor="b">Answer</label><textarea id="b" rows={2} value={back} onChange={(e) => setBack(e.target.value)} maxLength={600} required /></div>
+          <div><label htmlFor="t">Topic (optional)</label><input id="t" list="topics" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. negative feedback" maxLength={60} /><datalist id="topics">{[...new Set(cards.map((c) => c.topic).filter(Boolean))].map((t) => <option key={t} value={t} />)}</datalist><p className="small muted" style={{ marginTop: 4 }}>Cards with the same topic are grouped so the app can spot recurring weak areas.</p></div>
+          <div><button className="btn primary" type="submit">Add card</button></div>
+        </form>
+      </section>
+
+      <OakImport
+        deck={deck} existingFronts={cards.map((c) => c.front)}
+        onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)}
+        onUseAsNotes={(text, attribution) => {
+          setIncoming({ text, attribution, n: Date.now() });
+          setTimeout(() => document.getElementById('src')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+        }}
+      />
+
+      <BulkCardImport existingFronts={cards.map(c=>c.front)} onAdd={items=>repo().addCards(deck.id,items).then(()=>undefined)} />
+      <GeneratePanel deck={deck} existingFronts={cards.map((c) => c.front)} incoming={incoming} onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)} />
+
+      </aside>
+      </div>
     </div>
   );
 }
+

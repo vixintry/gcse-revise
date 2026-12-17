@@ -358,31 +358,27 @@ function Review() {
 
   return workspace(
     <div className="study stack">
-      <div className="row between small muted">
-        <Link href="/">← End session</Link>
-        <div className="row">
-          <span className="num">Batch {batchNumber} · Card {Math.max(1, session.order.indexOf(card.id) + 1)} of {session.total} · {session.done.length} done · {session.skipped.length} skipped</span>
-        </div>
-      </div>
-      <div className="revision-title"><h1>{scopeName}</h1><span className="small muted">{mode==='weak'?'Weak-card revision':'Scheduled revision'}</span></div>
+      <div className="revision-title row between"><div><p className="small muted revision-mode">{mode==='weak'?'Weak-card revision':'Scheduled revision'}</p><h1>{scopeName}</h1></div><Link className="btn sm" href="/">End session</Link></div>
+      <div className="row between revision-progress-copy small muted"><span className="num">Batch {batchNumber} · Card {Math.max(1, session.order.indexOf(card.id) + 1)} of {session.total}</span><span className="num">{session.done.length} done · {session.skipped.length} skipped</span></div>
       <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Session progress"><i style={{ width: `${pct}%` }} /></div>
 
       {previewId && <div className="banner warn row between"><span>Previewing a card you have already completed or skipped. It will not be rated again.</span><button className="btn sm" onClick={() => { setPreviewId(null); resetCardUi(); }}>Return to current card</button></div>}
-      <div className="panel card-face" aria-live="polite">
+      <div className="panel review-card">
+      <div className="card-face" aria-live="polite">
         <div className="row between card-face-toolbar"><span className="small muted">{decks.get(card.deckId)?.name}</span><button type="button" className="btn sm" disabled={ai?.loading||variantBusy} onClick={() => { if (!busy.current) { setSaveError(null); if(!desktop())setNavigatorOpen(false); setEditing({ id: card.id, front: card.front, back: card.back, topic: card.topic ?? '' }); } }}>Edit card</button></div>
         {session.recallChecks?.[card.id]&&<div className="small muted"><span className="badge">Recall check</span> A quick verification from earlier revision. Good/Easy won't move the due date.</div>}
-        <div className="card-q"><Rich text={variant?.id===card.id?variant.front:card.front} /></div>
+        <div className="question-block"><div className="card-label">Question</div><div className="card-q"><Rich text={variant?.id===card.id?variant.front:card.front} /></div></div>
         {variant?.id===card.id&&<div className="small muted">AI rewording (may be imperfect). {!revealed&&<button className="btn sm" onClick={()=>{setVariant(null);setAnswer('');}}>Use original</button>}</div>}
-        {revealed && <div className="card-a"><Rich text={card.back} /></div>}
+        {revealed && <div className="card-a"><div className="card-label">Answer</div><Rich text={card.back} /></div>}
         {revealed && card.attribution && <div className="small muted">Source: {/^https:\/\//.test(card.sourceUrl ?? '') ? <a href={card.sourceUrl} target="_blank" rel="noreferrer noopener">{card.attribution}</a> : card.attribution}</div>}
         {revealed && card.unverified && <div className="small"><span className="badge warn">Unverified AI card: check it against your notes</span></div>}
       </div>
 
       {!revealed && !previewId && (
         <>
-          <textarea aria-label="Your answer (optional)" placeholder={PUBLIC_MODE?"Type your answer (optional)":"Type your answer (optional; saved with your rating)"} maxLength={12000} rows={2} value={answer} disabled={variantBusy} onChange={(e) => setAnswer(e.target.value)} />
+          <div className="recall-input"><label htmlFor="recall-answer">Your answer (optional)</label><textarea id="recall-answer" aria-label="Your answer (optional)" placeholder={PUBLIC_MODE?"Type your answer (optional)":"Type your answer (optional; saved with your rating)"} maxLength={12000} rows={2} value={answer} disabled={variantBusy} onChange={(e) => setAnswer(e.target.value)} /></div>
           {PUBLIC_MODE&&<p className="small muted">Written answers are saved only when enabled in your account and the choice can be checked when you rate. <Link href="/privacy/settings">Privacy settings</Link>. Do not enter personal details.</p>}
-          <div className="row">
+          <div className="row recall-actions">
             <button className="btn primary" disabled={variantBusy} onClick={() => setRevealed(true)}>Show answer <kbd>Space</kbd></button>
             <button className="btn" onClick={skipCurrentCard}>Skip card</button>
             {session.recallChecks?.[card.id]&&!variant&&<button className="btn" disabled={variantBusy||Boolean(answer.trim())} onClick={()=>void varyQuestion()}>{variantBusy?'Rewording…':'Try AI rewording (optional)'}</button>}
@@ -392,8 +388,11 @@ function Review() {
         </>
       )}
 
+      </div>
+
       {revealed && !previewId && (
-        <>
+        <section className="rating-section stack">
+          <h2>How well did you recall this?</h2>
           <div className="rates" role="group" aria-label="How well did you recall this?">
             {RATINGS.map((r) => (
               <button key={r.grade} className={`btn ${r.cls}`} onClick={() => onRate(r.grade)} aria-keyshortcuts={String(r.grade)}>
@@ -411,7 +410,7 @@ function Review() {
             <input aria-label="Ask a follow-up question" placeholder="Ask a follow-up question…" value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && question.trim()) askAI('ask'); }} style={{ flex: 1 }} />
             <button className="btn sm" onClick={() => askAI('ask')} disabled={!question.trim() || ai?.loading}>Ask</button>
           </div>
-        </>
+        </section>
       )}
 
       {previewId && <p className="small muted">You can correct this card without changing its previous rating. Return to the current card to continue revising.</p>}
@@ -432,3 +431,4 @@ function Review() {
 export default function ReviewPage() {
   return <Suspense fallback={<p className="muted">Loading…</p>}><Review /></Suspense>;
 }
+

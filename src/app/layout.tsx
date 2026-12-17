@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import {headers} from 'next/headers';
 import './globals.css';
+import './design.css';
 import { PublicGate } from '@/components/PublicGate';
 import { PUBLIC_MODE } from '@/lib/public-mode';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -22,8 +23,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <a className="skip-link" href="#main-content">Skip to main content</a>
         <header className="nav">
           <nav className="nav-in" aria-label="Main navigation">
-            <Link href="/" className="brand">Retain</Link>
-            <span className="row"><SyncBadge />{PUBLIC_MODE&&<Link href="/catalog" className="small">Library</Link>}<Link href="/plan" className="small">Plan</Link><Link href="/memory" className="small">Notes</Link><ThemeToggle /></span>
+            <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span>Retain</Link>
+            <span className="row nav-links"><Link href="/" className="small">Dashboard</Link>{PUBLIC_MODE&&<Link href="/catalog" className="small">Library</Link>}<Link href="/plan" className="small">Plan</Link><Link href="/memory" className="small">Notes</Link><SyncBadge /><ThemeToggle /></span>
           </nav>
         </header>
         <main id="main-content" tabIndex={-1} className="wrap"><PublicGate>{children}</PublicGate></main>
@@ -33,3 +34,4 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     </html>
   );
 }
+

@@ -71,75 +71,32 @@ export default function Dashboard() {
   if (!decks || !cards || !folders) return <p className="muted">Loading your library…</p>;
 
   return (
-    <div className="stack">
+    <div className="dashboard">
       {storageError && <div className="banner err" role="alert">{storageError}</div>}
-      <div className="row between">
+      <header className="dashboard-intro">
         <div>
-          <h1>{counts.due > 0 ? `${counts.due} card${counts.due === 1 ? '' : 's'} due` : 'Nothing due right now'}</h1>
-          <p className="muted">{snap.state==='idle'&&snap.lastSyncAt&&snap.pending===0?'Your local library is synced to the cloud.':snap.state==='unconfigured'||snap.state==='signed_out'?'Data is stored on this device. Sign in to enable cloud sync.':'Data is saved on this device. Check Cloud sync for upload status.'}</p>
+          <h1>Dashboard</h1>
+          <p className="muted">{counts.due > 0 ? `${counts.due} card${counts.due === 1 ? '' : 's'} due` : 'Nothing due right now'}</p>
+          <p className="small muted">{snap.state==='idle'&&snap.lastSyncAt&&snap.pending===0?'Your local library is synced to the cloud.':snap.state==='unconfigured'||snap.state==='signed_out'?'Data is stored on this device. Sign in to enable cloud sync.':'Data is saved on this device. Check Cloud sync for upload status.'}</p>
         </div>
-        <div className="row">
-          <Link className="btn primary" href="/review?mode=due">Start revision</Link>
+        <div className="row dashboard-actions">
+          <Link className="btn primary" href="/review?mode=due">Start revision <span aria-hidden="true">→</span></Link>
           <Link className="btn" href="/review?mode=weak">Weak cards</Link>
         </div>
-      </div>
+      </header>
 
-      <div className="panel stats num">
+      <div className="panel stats num dashboard-stats">
         {([['Total', counts.total], ['New', counts.new], ['Learning', counts.learning], ['Young', counts.young], ['Mature', counts.mature]] as const).map(([k, v]) => (
           <div className="stat" key={k}><b>{v}</b><span>{k}</span></div>
         ))}
       </div>
 
-      <div className="grid cols-2">
-        <section className="panel">
-          <h2>Recall, last 14 days <span className="badge">measured</span></h2>
-          <div className="bars" role="img" aria-label={`First-try recall per day. ${totalAttempts ? Math.round((100 * totalPassed) / totalAttempts) + '% overall' : 'No reviews yet'}`}>
-            {accuracy.map((d) => (
-              <div key={d.date} className={d.attempts ? '' : 'empty'} style={{ height: d.attempts ? `${Math.max(4, (100 * d.passed) / d.attempts)}%` : undefined }}
-                title={d.attempts ? `${d.date}: ${d.passed}/${d.attempts} recalled first time` : `${d.date}: no reviews`} />
-            ))}
-          </div>
-          <p className="small muted" style={{ marginTop: 8 }}>
-            {totalAttempts ? `${Math.round((100 * totalPassed) / totalAttempts)}% recalled first time (${totalPassed} of ${totalAttempts}). Hard counts as recalled.` : 'No reviews yet.'}
-          </p>
-        </section>
-        <section className="panel">
-          <h2>Next 7 days <span className="badge">scheduled</span></h2>
-          <div className="bars" role="img" aria-label={`Reviews due over the next 7 days: ${workload.join(', ')}`}>
-            {workload.map((n, i) => <div key={i} className={n ? '' : 'empty'} style={{ height: n ? `${Math.max(6, (100 * n) / maxWork)}%` : undefined }} title={`${dayLabel(i)}: ${n}`} />)}
-          </div>
-          <div className="bar-labels">{workload.map((_, i) => <span key={i}>{dayLabel(i)}</span>)}</div>
-          <p className="small muted" style={{ marginTop: 8 }}>
-            Estimated retention: {retention === null ? 'not enough data' : `${Math.round(retention * 100)}%`} <span className="badge">model estimate</span> It is the scheduler's prediction, not a test result.
-          </p>
-        </section>
-      </div>
-
-      <section className="panel">
-        <h2>What to do next</h2>
-        <ul className="list">{tips.map((t) => <li key={t}>{t}</li>)}</ul>
-      </section>
-
-      <GapsPanel decks={decks} cards={cards} />
       {PUBLIC_MODE&&cards.length===0&&<section className="panel stack"><h2>Start with your first topic</h2><p>Import a question-and-answer collection, create a deck manually, or browse the reviewed GCSE library. Your progress belongs to your account.</p><div className="row"><Link className="btn primary" href="/catalog">Browse GCSE library</Link><Link className="btn" href="/plan/create">Create revision plan</Link></div></section>}
 
-      <section className="panel stack">
-        <div className="row between"><h2>Library</h2><div className="row"><Link className="btn" href="/retention">Recall analytics</Link><Link className="btn" href="/history">Card history</Link></div></div>
-        <TopicImport folders={folders} decks={decks} cards={cards}/>
-        <p className="small muted">Organise your subjects and topics. Drag items to reorder them, or use the arrow controls. Revise an entire folder in one session.</p>
+      <div className="dashboard-columns">
+      <section className="panel stack dashboard-library">
+        <div className="row between"><h2>My library</h2><div className="row"><a className="btn" href="#library-management">Add or import</a><Link className="btn" href="/retention">Recall analytics</Link><Link className="btn" href="/history">Card history</Link></div></div>
         {folderError && <div className="banner err" role="alert">{folderError}</div>}
-        <form className="row" onSubmit={async (e) => {
-          e.preventDefault(); setFolderError(null);
-          try { await makeRepo(getDB()).createFolder({ name: folderForm.name, parentId: folderForm.parentId || undefined }); setFolderForm({ name: '', parentId: '' }); }
-          catch (err) { setFolderError(err instanceof Error ? err.message : 'Could not create folder'); }
-        }}>
-          <input aria-label="New folder name" value={folderForm.name} onChange={(e) => setFolderForm({ ...folderForm, name: e.target.value })} placeholder="New folder name" maxLength={80} required />
-          <select aria-label="Parent folder" value={folderForm.parentId} onChange={(e) => setFolderForm({ ...folderForm, parentId: e.target.value })}>
-            <option value="">Create at root</option>
-            {folders.map((f) => <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>)}
-          </select>
-          <button className="btn" type="submit">Create folder</button>
-        </form>
         <FolderTree
           folders={folders}
           decks={decks}
@@ -166,8 +123,22 @@ export default function Dashboard() {
           onRenameFolder={(id, name) => makeRepo(getDB()).renameFolder(id, name).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not rename folder'))}
           onDeleteFolder={(id, name) => { if (confirm('Delete "' + name + '"? Its contents will be moved to its parent, not deleted.')) makeRepo(getDB()).deleteFolder(id).catch((err) => setFolderError(err instanceof Error ? err.message : 'Could not delete folder')); }}
         />
-        <hr />
-        <h2>Create a deck</h2>
+        <div className="library-management stack" id="library-management">
+        <TopicImport folders={folders} decks={decks} cards={cards}/>
+        <details className="library-create"><summary>Create folder</summary>
+        <form className="row library-create-form" onSubmit={async (e) => {
+          e.preventDefault(); setFolderError(null);
+          try { await makeRepo(getDB()).createFolder({ name: folderForm.name, parentId: folderForm.parentId || undefined }); setFolderForm({ name: '', parentId: '' }); }
+          catch (err) { setFolderError(err instanceof Error ? err.message : 'Could not create folder'); }
+        }}>
+          <input aria-label="New folder name" value={folderForm.name} onChange={(e) => setFolderForm({ ...folderForm, name: e.target.value })} placeholder="New folder name" maxLength={80} required />
+          <select aria-label="Parent folder" value={folderForm.parentId} onChange={(e) => setFolderForm({ ...folderForm, parentId: e.target.value })}>
+            <option value="">Create at root</option>
+            {folders.map((f) => <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>)}
+          </select>
+          <button className="btn" type="submit">Create folder</button>
+        </form></details>
+        <details className="library-create"><summary>Create a deck</summary>
         <form onSubmit={createDeck} className="stack">
           <div className="row">
             <div style={{ flex: 2, minWidth: 180 }}><label htmlFor="dn">Deck name</label><input id="dn" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Homeostasis" maxLength={80} required /></div>
@@ -177,8 +148,45 @@ export default function Dashboard() {
           <div><label htmlFor="df">Folder</label><select id="df" value={form.folderId} onChange={(e) => setForm({ ...form, folderId: e.target.value })}><option value="">Unfiled (root)</option>{folders.map((f) => <option key={f.id} value={f.id}>{folderLabel(f.id)}</option>)}</select></div>
           {formError && <div className="banner err" role="alert">{formError}</div>}
           <button className="btn primary" type="submit">Create deck</button>
-        </form>
+        </form></details>
+        </div>
       </section>
+      <aside className="dashboard-insights" aria-label="Revision insights">
+        <h2>Study insights</h2>
+      <div className="grid dashboard-charts">
+        <section className="panel">
+          <h2>Recall, last 14 days</h2>
+          <div className="bars" role="img" aria-label={`First-try recall per day. ${totalAttempts ? Math.round((100 * totalPassed) / totalAttempts) + '% overall' : 'No reviews yet'}`}>
+            {accuracy.map((d) => (
+              <div key={d.date} className={d.attempts ? '' : 'empty'} style={{ height: d.attempts ? `${Math.max(4, (100 * d.passed) / d.attempts)}%` : undefined }}
+                title={d.attempts ? `${d.date}: ${d.passed}/${d.attempts} recalled first time` : `${d.date}: no reviews`} />
+            ))}
+          </div>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            {totalAttempts ? `${Math.round((100 * totalPassed) / totalAttempts)}% recalled first time (${totalPassed} of ${totalAttempts}). Hard counts as recalled.` : 'No reviews yet.'}
+          </p>
+        </section>
+        <section className="panel">
+          <h2>Next 7 days</h2>
+          <div className="bars" role="img" aria-label={`Reviews due over the next 7 days: ${workload.join(', ')}`}>
+            {workload.map((n, i) => <div key={i} className={n ? '' : 'empty'} style={{ height: n ? `${Math.max(6, (100 * n) / maxWork)}%` : undefined }} title={`${dayLabel(i)}: ${n}`} />)}
+          </div>
+          <div className="bar-labels">{workload.map((_, i) => <span key={i}>{dayLabel(i)}</span>)}</div>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            Estimated retention: {retention === null ? 'not enough data' : `${Math.round(retention * 100)}%`} <span className="badge">model estimate</span> It is the scheduler's prediction, not a test result.
+          </p>
+        </section>
+      </div>
+
+      <section className="panel">
+        <h2>What to do next</h2>
+        <ul className="list">{tips.map((t) => <li key={t}>{t}</li>)}</ul>
+      </section>
+
+      <GapsPanel decks={decks} cards={cards} />
+      </aside>
+      </div>
     </div>
   );
 }
+

@@ -19,7 +19,7 @@ const browser=await chromium.launch({headless:true});
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,apikey,content-type,prefer','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
 const errors=[];
 try{
-  const context=await browser.newContext({viewport:{width:375,height:812}});
+  const context=await browser.newContext({viewport:{width:375,height:812},colorScheme:'light'});
   // Intercept all synthetic provider traffic. No real token, email or learner data.
   const preferences=new Map();
   const stamp=Date.now(), yesterday=stamp-86400000,future=stamp+7*86400000;
@@ -104,7 +104,7 @@ try{
   });
   const beforePractice=await readStudy();
   await page.getByRole('button',{name:/Browse all cards/}).click();
-  await page.getByRole('button',{name:'Previously studied',exact:true}).click();
+  await page.getByLabel('Filter flashcards').selectOption('studied');
   await page.getByText('1 matching cards',{exact:true}).waitFor();
   await page.getByText(/Last: .* · Good/).waitFor();
   assert.equal(await page.getByText('New question',{exact:true}).count(),1); // current card still visible, not in filtered list
@@ -130,7 +130,7 @@ try{
   await page.goto(base+'/review?deck=study-fixture&new=0');
   await page.getByRole('heading',{name:'Nothing to revise right now'}).waitFor();
   await page.getByRole('button',{name:/Browse all cards/}).click();
-  await page.getByRole('button',{name:'Previously studied',exact:true}).click();
+  await page.getByLabel('Filter flashcards').selectOption('studied');
   await page.getByRole('button',{name:'Select specific cards',exact:true}).click();
   await page.getByRole('checkbox',{name:'Select Yesterday question',exact:true}).check();
   await page.getByRole('button',{name:'Practise selected (1)',exact:true}).click();
@@ -144,17 +144,18 @@ try{
   const main=page.locator('#revision-content');
   await sidebar.waitFor();
   await main.getByText('New question',{exact:true}).waitFor();
+  await accessibility(page,'desktop revision light theme');
   const a=await sidebar.boundingBox(),b=await main.boundingBox();
   assert.ok(a&&b&&a.x+a.width<b.x,'Desktop sidebar must be beside the flashcard');
   assert.ok(Math.abs(a.y-b.y)<12,'Desktop panes must start on the same row');
   assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).overflowY),'auto');
   assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).position),'sticky');
-  await sidebar.locator('[aria-current=true]').getByText('New question',{exact:true}).waitFor();
+  await sidebar.locator('[aria-current=true] .revision-card-copy b').getByText('New question',{exact:true}).waitFor();
   const group=sidebar.getByRole('button',{name:/Synthetic Physics.*cards/});
   await group.click();
   assert.equal(await sidebar.getByText('Yesterday question',{exact:true}).count(),0);
   await group.click();
-  await sidebar.getByRole('button',{name:'Previously studied',exact:true}).click();
+  await sidebar.getByLabel('Filter flashcards').selectOption('studied');
   await main.getByLabel('Your answer (optional)').fill('desktop draft');
   await sidebar.getByRole('button',{name:/Practise Yesterday question/}).click();
   await main.getByRole('heading',{name:'Extra practice',exact:true}).waitFor();
@@ -166,11 +167,25 @@ try{
   assert.equal(await sidebar.count(),0);
   await page.getByRole('button',{name:/Browse all cards/}).click();
   await sidebar.waitFor();
+  await main.getByRole('button',{name:/Show answer/}).click();
+  await main.getByRole('group',{name:'How well did you recall this?'}).waitFor();
+  await page.getByRole('button',{name:'Switch between light and dark theme'}).click();
+  await accessibility(page,'desktop revision dark theme, revealed');
+  await page.getByRole('button',{name:'Switch between light and dark theme'}).click();
   await page.setViewportSize({width:320,height:780});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Mobile revision workspace must not overflow horizontally');
   await page.setViewportSize({width:375,height:812});
   console.log('Desktop two-pane revision workspace, collapsible deck, persistent sidebar and mobile reflow passed.');
   console.log('Cross-day revision browser, ungraded practice, preserved draft and unchanged database passed.');
+  await page.goto(base+'/');
+  await page.getByRole('heading',{name:'My library'}).waitFor();
+  await page.getByRole('link',{name:/Start revision/}).waitFor();
+  await page.getByText('Synthetic Physics',{exact:true}).waitFor();
+  await page.getByText('Create a deck',{exact:true}).click();
+  await page.getByLabel('Deck name',{exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Mobile library and creation form must fit');
+  await page.getByText('Create a deck',{exact:true}).click();
+  await accessibility(page,'mobile dashboard');
   await page.goto(base+'/backup');
   await page.getByRole('button',{name:'Download study backup'}).waitFor();
   const downloadPromise=page.waitForEvent('download');
@@ -262,3 +277,4 @@ try{
   console.log('Hosted browser smoke: signed-out routes, headers, keyboard navigation, synthetic sign-in, private settings and sign-out passed.');
   await context.close();
 }finally{await browser.close();}
+

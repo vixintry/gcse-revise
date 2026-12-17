@@ -38,3 +38,7 @@ A hosted account-page clear-device action now signs out, stops scheduled sync an
 
 ## 17 December functional revision browser
 Replaces the mid-session dropdown with a searchable, scrollable browser of the entire selected deck/folder, including cards from earlier days and batches, latest saved rating and due date. Filters for previously studied, due, unseen, needs practice and this batch. Available even when nothing is due and at batch completion; deck page has a direct browse link. Explicit extra practice starts question-first, repeats difficult cards using a separate transient queue, and never writes ratings or schedules; original current card and typed draft remain intact. Scheduled jump/add and preview/edit are separate labelled actions; pending optional recall checks are not exposed for extra practice. Existing reorder controls remain behind a checkbox. No new provider, database schema, or cost. Tests added; verify CI on head before merging. Public signup remains closed.
+
+
+## Retain visual design
+Use the shared theme and components in src/app/design.css; maintain the original Retain identity, subdued colour, clear typography, whitespace, and obvious primary study actions. Keep the library and flashcards prominent; put analytics and management secondary. Preserve functional labels, theme support, keyboard navigation, searchable historical cards, privacy notices, and mobile reflow. No third-party font/image downloads or copied proprietary UI. See the latest handoff for test evidence.

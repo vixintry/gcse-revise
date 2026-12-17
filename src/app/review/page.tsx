@@ -14,6 +14,9 @@ import { postAI } from '@/lib/aiClient';
 import { PUBLIC_MODE } from '@/lib/public-mode';
 import { readPrivacyForProcessing,RecallPreferenceUnavailable } from '@/lib/account-privacy';
 import { addRecallChecks, readRecallSetting } from '@/lib/scheduler/adaptive-recall';
+import {latestCardHistory,type CardHistorySummary} from '@/lib/scheduler/revision-browser';
+import {RevisionBrowser} from '@/components/RevisionBrowser';
+import {ExtraPractice} from '@/components/ExtraPractice';
 
 type AIState = { kind: string; text?: string; verdict?: string; error?: string; loading?: boolean } | null;
 
@@ -31,6 +34,7 @@ function Review() {
   const folderId = params.get('folder');
   const mode = params.get('mode') === 'weak' ? 'weak' : 'due';
   const newLimit = Math.min(50, Math.max(0, Number(params.get('new') ?? 10) || 0));
+  const browseInitially=params.get('browse')==='1';
 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [session, setSession] = useState<Session | null>(null);
@@ -46,6 +50,16 @@ function Review() {
   const [revealed, setRevealed] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [navigatorOpen, setNavigatorOpen] = useState(false);
+  const [practiceIds,setPracticeIds]=useState<string[]|null>(null);
+  const [historySummary,setHistorySummary]=useState<Map<string,CardHistorySummary>>(()=>new Map());
+  const closeBrowser=useCallback(()=>{setNavigatorOpen(false);requestAnimationFrame(()=>document.getElementById('browse-revision-cards')?.focus());},[]);
+  const leavePractice=useCallback(()=>{setPracticeIds(null);setNavigatorOpen(false);requestAnimationFrame(()=>document.getElementById('browse-revision-cards')?.focus());},[]);
+  const refreshHistory=useCallback(async(id:string)=>{
+    const token=loadToken.current;
+    try{const last=latestCardHistory(await getDB().reviews.where('cardId').equals(id).toArray()).get(id);
+      if(token===loadToken.current)setHistorySummary(prev=>{const next=new Map(prev);if(last)next.set(id,last);else next.delete(id);return next;});
+    }catch{/* The persisted rating remains valid; refresh on next batch. */}
+  },[]);
   const [editing, setEditing] = useState<{ id: string; front: string; back: string; topic: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -86,7 +100,7 @@ function Review() {
     const planned = mode === 'due' ? addRecallChecks(regular, allCards.filter(c => !excluded.has(c.id)), all, ds, history, now, recall, now.getTime() | 0) : regular;
     const extras = new Set(Object.keys(planned.recallChecks ?? {}));
     return {
-      planned, notes,
+      planned, notes, historySummary:latestCardHistory(history),
       scope: new Set(all.map(c => c.id)),
       cards: new Map([...all, ...allCards.filter(c => extras.has(c.id))].map(c => [c.id, c])),
       decks: new Map(ds.map(d => [d.id, d])),
@@ -96,7 +110,8 @@ function Review() {
   const applyBatch = useCallback((batch: Awaited<ReturnType<typeof loadBatch>>) => {
     sessionId.current = uid();
     resetCardUi();
-    setPreviewId(null); setNavigatorOpen(false); setEditing(null); setSaveError(null);
+    setPreviewId(null); setNavigatorOpen(false); setPracticeIds(null); setEditing(null); setSaveError(null);
+    setHistorySummary(batch.historySummary);
     setCards(batch.cards); setDecks(batch.decks); setScopeIds(batch.scope); setMemories(batch.notes);
     setSession(batch.planned); setNoMore(false); setPhase('ready');
   }, [resetCardUi]);
@@ -105,10 +120,10 @@ function Review() {
     const token = ++loadToken.current;
     setPhase('loading'); setPreviousIds(new Set()); setBatchNumber(1); setContinuing(false); busy.current = false;
     void loadBatch(new Set()).then(batch => {
-      if (loadToken.current === token) applyBatch(batch);
+      if (loadToken.current === token){applyBatch(batch);if(browseInitially)setNavigatorOpen(true);}
     }).catch(() => { if (loadToken.current === token) setPhase('error'); });
     return () => { loadToken.current++; };
-  }, [loadBatch, applyBatch]);
+  }, [loadBatch, applyBatch,browseInitially]);
 
   async function continueBatch() {
     if (!session || !isFinished(session) || busy.current || noMore) return;
@@ -137,7 +152,7 @@ function Review() {
     const r = rate(session, grade, eventId);
     try {
       await repo.recordRating({ id: eventId, cardId: id, sessionId: sessionId.current, attempt: (session.progress[id]?.grades.length ?? 0) + 1, rating: grade, commit: r.commit, typedAnswer: PUBLIC_MODE?(answer||undefined):answer, recallCheck: session.recallChecks?.[id], presentedQuestion: variant?.id===id?variant.front:undefined });
-      setSession(r.session); resetCardUi();
+      setSession(r.session); resetCardUi(); void refreshHistory(id);
     } catch (e) {
       if(e instanceof RecallPreferenceUnavailable){
         const next=cancelPendingRecallChecks(session);
@@ -147,7 +162,7 @@ function Review() {
         setSaveError('Optional recall checks were paused because the account preference could not be confirmed or is off. Your normal ratings are unchanged.');
       }else setSaveError('This rating could not be saved on this device, so it was not counted. Press the rating again to retry.');
     } finally { busy.current = false; }
-  }, [session, repo, revealed, previewId, editing, answer, variant, scopeIds, resetCardUi]);
+  }, [session, repo, revealed, previewId, editing, answer, variant, scopeIds, resetCardUi, refreshHistory]);
 
   const onUndo = useCallback(async () => {
     if (!session || !repo || busy.current || editing) return;
@@ -156,16 +171,16 @@ function Review() {
     setNoMore(false);
     if (u.step.kind === 'skip') { setSession(u.session); setPreviewId(null); resetCardUi(); return; }
     busy.current = true; setSaveError(null);
-    try { await repo.undoRating(u.step.eventId); setSession(u.session); resetCardUi(); }
+    try { await repo.undoRating(u.step.eventId); setSession(u.session); resetCardUi(); void refreshHistory(u.step.cardId); }
     catch { setSaveError('Could not undo that rating. It stays recorded.'); }
     finally { busy.current = false; }
-  }, [session, repo, editing]);
+  }, [session, repo, editing,resetCardUi,refreshHistory]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       const typing = t.tagName === 'TEXTAREA' || t.tagName === 'INPUT';
-      if (editing || variantBusy || e.metaKey || e.altKey || t.closest('button, a, select, summary')) return;
+      if (practiceIds || navigatorOpen || editing || variantBusy || e.metaKey || e.altKey || t.closest('button, a, select, summary')) return;
       if (typing && !(e.key === 'Enter' && (e.ctrlKey || e.metaKey))) return;
       if (!revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); setRevealed(true); }
       else if (revealed && ['1', '2', '3', '4'].includes(e.key)) onRate(Number(e.key) as Grade);
@@ -173,7 +188,7 @@ function Review() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [revealed, onRate, onUndo, editing, variantBusy]);
+  }, [revealed, onRate, onUndo, editing, variantBusy,practiceIds,navigatorOpen]);
 
   const activeId = session ? (previewId ?? currentCardId(session)) : undefined;
   const card = activeId ? cards.get(activeId) : undefined;
@@ -261,6 +276,15 @@ function Review() {
   if (phase === 'error' || !session) return <div className="banner err" role="alert">Could not open local storage, so revision cannot start in this browser. <Link href="/">Back</Link></div>;
 
   const finished = isFinished(session);
+  const areaCards=Array.from(cards.values()).filter(c=>scopeIds.has(c.id));
+  function startPractice(ids:string[]){
+    if(busy.current||editing||continuing)return;
+    const valid=[...new Set(ids)].filter(id=>scopeIds.has(id)&&cards.has(id)&&!(session?.recallChecks?.[id]&&session.queue.includes(id)));
+    if(valid.length){setPracticeIds(valid);setNavigatorOpen(false);}
+  }
+  const browseButton=<button id="browse-revision-cards" className="btn" type="button" aria-expanded={navigatorOpen} aria-controls={navigatorOpen?'study-card-list':undefined} disabled={continuing||!areaCards.length} onClick={()=>navigatorOpen?closeBrowser():setNavigatorOpen(true)}>Browse all cards ({areaCards.length}) ▾</button>;
+  const browser=navigatorOpen?<RevisionBrowser cards={areaCards} decks={decks} history={historySummary} session={session} previous={previousIds} onPractice={startPractice} onScheduled={selectSessionCard} onClose={closeBrowser} onReorder={(item,delta)=>void reorderCard(item,delta)}/>:null;
+  if(practiceIds)return <ExtraPractice ids={practiceIds} cards={cards} decks={decks} onReturn={leavePractice}/>;
   const pct = session.total ? Math.round((100 * (session.done.length + session.skipped.length)) / session.total) : 0;
 
   if (session.total === 0) {
@@ -268,7 +292,7 @@ function Review() {
       <div className="panel stack study">
         <h1>{mode === 'weak' ? 'No weak cards yet' : 'Nothing to revise right now'}</h1>
         <p className="muted">{mode === 'weak' ? 'Cards you forget or find hard will show up here.' : 'No cards are due and there are no new cards. Add cards to a deck or come back later.'}</p>
-        <div className="row"><Link className="btn primary" href="/">Dashboard</Link></div>
+        <div className="row">{browseButton}<Link className="btn primary" href="/">Dashboard</Link></div>{browser}
       </div>
     );
   }
@@ -289,9 +313,9 @@ function Review() {
         {noMore ? <p role="status">No more eligible cards in this revision area right now.</p> : <p className="muted small">{remaining > 0 ? 'More cards are available in this revision area. Continue without returning to the dashboard.' : 'You can check for any remaining eligible cards without leaving revision.'}</p>}
         <div className="row">
           {!noMore && <button type="button" className="btn primary" onClick={() => void continueBatch()} disabled={continuing}>{continuing ? 'Loading next batch…' : 'Continue with next set'}</button>}
-          <Link className={noMore ? 'btn primary' : 'btn'} href="/">Finish revision</Link>
+          {browseButton}<Link className={noMore ? 'btn primary' : 'btn'} href="/">Finish revision</Link>
           <button className="btn" onClick={onUndo} disabled={continuing || !session.steps.length}>Undo last action</button>
-        </div>
+        </div>{browser}
       </div>
     );
   }
@@ -316,25 +340,10 @@ function Review() {
         <Link href="/">← End session</Link>
         <div className="row">
           <span className="num">Batch {batchNumber} · Card {Math.max(1, session.order.indexOf(card.id) + 1)} of {session.total} · {session.done.length} done · {session.skipped.length} skipped</span>
-          <div className="study-nav">
-            <button className="btn sm" type="button" aria-expanded={navigatorOpen} aria-controls="study-card-list" onClick={() => setNavigatorOpen((v) => !v)}>Browse cards ▾</button>
-            {navigatorOpen && <div id="study-card-list" className="study-nav-panel">
-              <div className="row between"><b>All cards in this revision area</b><button className="btn sm" type="button" onClick={() => setNavigatorOpen(false)}>Close</button></div>
-              <div className="study-nav-list">
-                {Array.from(cards.values()).sort((a, b) => (decks.get(a.deckId)?.name ?? '').localeCompare(decks.get(b.deckId)?.name ?? '') || a.deckId.localeCompare(b.deckId) || byPosition(a, b)).map((item, i) => {
-                  const id = item.id;
-                  const status = previewId === id ? 'Preview' : previousIds.has(id) ? 'Previous batch' : session.done.includes(id) ? 'Done' : session.skipped.includes(id) ? 'Skipped' : currentCardId(session) === id ? 'Current' : session.queue.includes(id) ? 'Up next' : 'Not scheduled';
-                  const siblings = Array.from(cards.values()).filter(c => c.deckId === item.deckId).sort(byPosition);
-                  const index = siblings.findIndex(c => c.id === id);
-                  return <div key={id} className="study-nav-row"><button type="button" className={`study-nav-item ${status === 'Current' ? 'current' : status === 'Preview' ? 'preview' : ''}`} disabled={Boolean(session.recallChecks?.[id]&&status==='Up next')} onClick={() => selectSessionCard(id)}>
-                    <span className="study-nav-number">{i + 1}</span><span className="study-nav-question">{item.front}<small className="study-nav-deck">{decks.get(item.deckId)?.name}</small></span><span className="study-nav-status">{status}</span>
-                  </button><div className="row study-order-actions"><button type="button" className="btn sm icon-btn" aria-label={'Move card ' + (index + 1) + ' up'} disabled={index === 0} onClick={() => void reorderCard(item, -1)}>↑</button><button type="button" className="btn sm icon-btn" aria-label={'Move card ' + (index + 1) + ' down'} disabled={index === siblings.length - 1} onClick={() => void reorderCard(item, 1)}>↓</button></div></div>;
-                })}
-              </div>
-            </div>}
-          </div>
+          {browseButton}
         </div>
       </div>
+      {browser}
       <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Session progress"><i style={{ width: `${pct}%` }} /></div>
 
       {previewId && <div className="banner warn row between"><span>Previewing a card you have already completed or skipped. It will not be rated again.</span><button className="btn sm" onClick={() => { setPreviewId(null); resetCardUi(); }}>Return to current card</button></div>}

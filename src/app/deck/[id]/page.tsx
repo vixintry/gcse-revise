@@ -47,6 +47,7 @@ export default function DeckPage() {
         </div>
         <div className="row">
           <Link className="btn primary" href={`/review?deck=${deck.id}&mode=due`}>Revise this deck</Link>
+          <Link className="btn" href={`/review?deck=${deck.id}&browse=1&mode=due`}>Browse and practise cards</Link>
           <button className="btn danger" onClick={() => {
             if (confirm(`Delete "${deck.name}" and its ${cards.length} cards? Review history is kept. This cannot be undone.`))
               run(async () => { await repo().deleteDeck(deck.id); router.push('/'); }, 'Could not delete deck');

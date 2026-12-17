@@ -246,3 +246,15 @@ main a:not(.btn), footer a { text-decoration: underline; text-underline-offset: 
   :focus-visible { outline: 2px solid Highlight; }
   .btn { border: 1px solid ButtonText; }
 }
+
+/* Revision browser remains inside the document flow on small screens. */
+.revision-browser h2 { margin:0; }
+.revision-card-list { list-style:none; padding:0; margin:0; display:grid; gap:.4rem; max-height:min(50vh,460px); overflow:auto; overscroll-behavior:contain; }
+.revision-card-row { border:1px solid var(--line); border-radius:8px; padding:.65rem; display:grid; gap:.45rem; min-width:0; }
+.revision-card-row.current { border-color:var(--accent); }
+.revision-card-copy { display:grid; gap:.3rem; min-width:0; overflow-wrap:anywhere; }
+.revision-card-copy b { font-size:.95rem; }
+.revision-filters { gap:.3rem; }
+.revision-browser .row { flex-wrap:wrap; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.study progress { width:100%; accent-color:var(--accent); }

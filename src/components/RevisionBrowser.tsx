@@ -3,6 +3,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {CardRec,Deck} from '@/lib/db';
 import {browserRows,type BrowserFilter,type CardHistorySummary} from '@/lib/scheduler/revision-browser';
 import {byPosition} from '@/lib/order';
+import {State} from '@/lib/scheduler/fsrs';
 import {currentCardId,isFinished,type Session} from '@/lib/scheduler/session';
 
 const labels=['','Again','Hard','Good','Easy'];
@@ -31,7 +32,7 @@ export function RevisionBrowser({cards,decks,history,session,previous,onPractice
         const complete=previous.has(card.id)||session.done.includes(card.id)||session.skipped.includes(card.id);
         const queued=session.queue.includes(card.id);
         return <li key={card.id} className={'revision-card-row'+(currentCardId(session)===card.id?' current':'')}>
-          <div className="revision-card-copy"><b>{card.front}</b><span className="small muted">{[deck,card.topic].filter(Boolean).join(' · ')}</span><div className="row"><span className="badge">{status}</span>{last&&<span className="small muted">Last: {date(last.ts)} · {labels[last.rating]}</span>}{!last&&studied&&<span className="small muted">Earlier study</span>}{studied&&!due&&card.fsrs.state!==0&&<span className="small muted">Due {date(card.due)}</span>}</div></div>
+          <div className="revision-card-copy"><b>{card.front}</b><span className="small muted">{[deck,card.topic].filter(Boolean).join(' · ')}</span><div className="row"><span className="badge">{status}</span>{last&&<span className="small muted">Last: {date(last.ts)} · {labels[last.rating]}</span>}{!last&&studied&&<span className="small muted">Earlier study</span>}{studied&&!due&&card.fsrs.state!==State.New&&<span className="small muted">Due {date(card.due)}</span>}</div></div>
           <div className="row"><button className="btn sm" type="button" disabled={blocked} onClick={()=>onPractice([card.id])}>Practise <span className="sr-only">{card.front}</span></button>
             {!isFinished(session)&&!blocked&&<button className="btn sm" type="button" onClick={()=>onScheduled(card.id)}>{complete?'Preview/edit':queued?'Jump to card':'Add to scheduled batch'}<span className="sr-only"> {card.front}</span></button>}
             {reorder&&<><button className="btn sm" type="button" disabled={index<=0} aria-label={'Move '+card.front+' up'} onClick={()=>onReorder(card,-1)}>↑</button><button className="btn sm" type="button" disabled={index<0||index>=siblings.length-1} aria-label={'Move '+card.front+' down'} onClick={()=>onReorder(card,1)}>↓</button></>}

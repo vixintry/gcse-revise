@@ -56,8 +56,14 @@ function Review() {
   const leavePractice=useCallback(()=>{setPracticeIds(null);setNavigatorOpen(false);requestAnimationFrame(()=>document.getElementById('browse-revision-cards')?.focus());},[]);
   const refreshHistory=useCallback(async(id:string)=>{
     const token=loadToken.current;
-    try{const last=latestCardHistory(await getDB().reviews.where('cardId').equals(id).toArray()).get(id);
-      if(token===loadToken.current)setHistorySummary(prev=>{const next=new Map(prev);if(last)next.set(id,last);else next.delete(id);return next;});
+    try{
+      const db=getDB();
+      const [reviews,updated]=await Promise.all([db.reviews.where('cardId').equals(id).toArray(),db.cards.get(id)]);
+      const last=latestCardHistory(reviews).get(id);
+      if(token===loadToken.current){
+        setHistorySummary(prev=>{const next=new Map(prev);if(last)next.set(id,last);else next.delete(id);return next;});
+        if(updated)setCards(prev=>prev.has(id)?new Map(prev).set(id,updated):prev);
+      }
     }catch{/* The persisted rating remains valid; refresh on next batch. */}
   },[]);
   const [editing, setEditing] = useState<{ id: string; front: string; back: string; topic: string } | null>(null);
@@ -171,7 +177,7 @@ function Review() {
     setNoMore(false);
     if (u.step.kind === 'skip') { setSession(u.session); setPreviewId(null); resetCardUi(); return; }
     busy.current = true; setSaveError(null);
-    try { await repo.undoRating(u.step.eventId); setSession(u.session); resetCardUi(); void refreshHistory(u.step.cardId); }
+    try { await repo.undoRating(u.step.eventId); setSession(u.session); setPreviewId(null); resetCardUi(); void refreshHistory(u.step.cardId); }
     catch { setSaveError('Could not undo that rating. It stays recorded.'); }
     finally { busy.current = false; }
   }, [session, repo, editing,resetCardUi,refreshHistory]);
@@ -291,7 +297,7 @@ function Review() {
     return (
       <div className="panel stack study">
         <h1>{mode === 'weak' ? 'No weak cards yet' : 'Nothing to revise right now'}</h1>
-        <p className="muted">{mode === 'weak' ? 'Cards you forget or find hard will show up here.' : 'No cards are due and there are no new cards. Add cards to a deck or come back later.'}</p>
+        <p className="muted">{mode === 'weak' ? 'Cards you forget or find hard will show up here.' : 'No scheduled cards in this batch. Browse the entire revision area to practise earlier cards, or come back when more cards are due.'}</p>
         <div className="row">{browseButton}<Link className="btn primary" href="/">Dashboard</Link></div>{browser}
       </div>
     );

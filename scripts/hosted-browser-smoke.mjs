@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {dirname,join} from 'node:path';
+import {createEmptyCard,State} from 'ts-fsrs';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.RETAIN_PLAYWRIGHT_MODULE||'playwright');
 const axeSource=require(process.env.RETAIN_PLAYWRIGHT_MODULE?join(dirname(process.env.RETAIN_PLAYWRIGHT_MODULE),'axe-core'):'axe-core').source;
@@ -21,6 +22,13 @@ try{
   const context=await browser.newContext({viewport:{width:375,height:812}});
   // Intercept all synthetic provider traffic. No real token, email or learner data.
   const preferences=new Map();
+  const stamp=Date.now(), yesterday=stamp-86400000,future=stamp+7*86400000;
+  const deck={id:'study-fixture',name:'Synthetic Physics',subject:'Physics',examBoard:'AQA',createdAt:yesterday,updatedAt:yesterday};
+  const oldCard={id:'old-fixture',deckId:deck.id,front:'Yesterday question',back:'Yesterday answer',position:1,createdAt:yesterday,updatedAt:yesterday,schedAt:yesterday,due:future,fsrs:{...createEmptyCard(new Date(future)),state:State.Review,stability:7,difficulty:5,reps:1,last_review:new Date(yesterday)}};
+  const newCard={id:'new-fixture',deckId:deck.id,front:'New question',back:'New answer',position:2,createdAt:stamp,updatedAt:stamp,due:stamp,fsrs:createEmptyCard(new Date(stamp))};
+  const review={id:'prior-review',cardId:oldCard.id,deckId:deck.id,sessionId:'yesterday-session',attempt:1,rating:3,ts:yesterday,committed:true};
+  const remoteRow=(data,updated)=>({id:data.id,updated_at:updated,deleted_at:null,data,server_updated_at:new Date(stamp).toISOString()});
+  const studyFixtures={decks:[remoteRow(deck,yesterday)],cards:[remoteRow(oldCard,yesterday),remoteRow(newCard,stamp)],reviews:[remoteRow(review,yesterday)]};
   const provider=async route=>{
     const req=route.request();const url=new URL(req.url());
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
@@ -35,7 +43,7 @@ try{
       const {p_purpose,p_choice}=req.postDataJSON();preferences.set(p_purpose,p_choice);
       return route.fulfill({status:204,headers:cors});
     }
-    if(url.pathname.startsWith('/rest/v1/')&&req.method()==='GET')return route.fulfill({status:200,headers:cors,json:[]});
+    if(url.pathname.startsWith('/rest/v1/')&&req.method()==='GET')return route.fulfill({status:200,headers:cors,json:studyFixtures[url.pathname.split('/').pop()]??[]});
     return route.fulfill({status:403,headers:cors,json:{message:'Unrecognised synthetic request'}});
   };
   await context.route('https://example.invalid/**',provider);
@@ -83,6 +91,50 @@ try{
   await page.getByRole('heading',{name:'Signed in as fixture@example.invalid'}).waitFor();
   assert.equal(await page.evaluate(()=>localStorage.getItem('retain.session')),null);
   assert.ok(await page.evaluate(()=>sessionStorage.getItem('retain.session')));
+  await page.goto(base+'/review?deck=study-fixture');
+  await page.getByText('New question',{exact:true}).waitFor();
+  const answer=page.getByLabel('Your answer (optional)');
+  await answer.fill('unfinished scheduled answer');
+  const readStudy=()=>page.evaluate(async()=>{
+    const db=await new Promise((resolve,reject)=>{const req=indexedDB.open('gcse-revise');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+    try{
+      const read=(table)=>new Promise((resolve,reject)=>{const req=db.transaction(table,'readonly').objectStore(table).getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+      return JSON.stringify([await read('cards'),await read('reviews')]);
+    }finally{db.close();}
+  });
+  const beforePractice=await readStudy();
+  await page.getByRole('button',{name:/Browse all cards/}).click();
+  await page.getByRole('button',{name:'Previously studied',exact:true}).click();
+  await page.getByText('1 matching cards',{exact:true}).waitFor();
+  await page.getByText(/Last: .* · Good/).waitFor();
+  assert.equal(await page.getByText('New question',{exact:true}).count(),1); // current card still visible, not in filtered list
+  await page.getByLabel('Search questions, topics or decks').fill('yesterday');
+  await page.getByRole('button',{name:/Practise Yesterday question/}).click();
+  await page.getByRole('heading',{name:'Extra practice',exact:true}).waitFor();
+  await page.getByText('Yesterday question',{exact:true}).waitFor();
+  assert.equal(await page.getByText('Yesterday answer',{exact:true}).count(),0);
+  await page.getByRole('button',{name:/Show practice answer/}).click();
+  await page.getByText('Yesterday answer',{exact:true}).waitFor();
+  await page.getByRole('button',{name:/^Again/}).click();
+  await page.getByRole('button',{name:/Show practice answer/}).click();
+  await page.getByRole('button',{name:/^Good/}).click();
+  await page.getByRole('button',{name:/Show practice answer/}).click();
+  await page.getByRole('button',{name:/^Good/}).click();
+  await page.getByRole('heading',{name:'Extra practice complete'}).waitFor();
+  await page.getByRole('button',{name:'Resume scheduled revision'}).click();
+  await answer.waitFor();
+  assert.equal(await answer.inputValue(),'unfinished scheduled answer');
+  assert.equal(await readStudy(),beforePractice,'Extra practice must not write to the schedule or review history');
+  // The browser also works with an empty scheduled queue.
+  await page.goto(base+'/review?deck=study-fixture&new=0');
+  await page.getByRole('heading',{name:'Nothing to revise right now'}).waitFor();
+  await page.getByRole('button',{name:/Browse all cards/}).click();
+  await page.getByRole('button',{name:'Previously studied',exact:true}).click();
+  await page.getByRole('button',{name:'Practise these 1 cards',exact:true}).click();
+  await page.getByRole('heading',{name:'Extra practice',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Return to revision'}).click();
+  await page.getByRole('heading',{name:'Nothing to revise right now'}).waitFor();
+  console.log('Cross-day revision browser, ungraded practice, preserved draft and unchanged database passed.');
   await page.goto(base+'/backup');
   await page.getByRole('button',{name:'Download study backup'}).waitFor();
   const downloadPromise=page.waitForEvent('download');

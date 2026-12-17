@@ -190,19 +190,32 @@ function Review() {
     finally { busy.current = false; }
   }, [session, repo, editing,resetCardUi,refreshHistory]);
 
+  const flipAnswer = () => {
+    if (busy.current || variantBusy) return;
+    setRevealed(value => !value);
+    // The show/hide buttons are replaced when the face changes. Return focus
+    // to the stable workspace so Space and the rating keys still work.
+    document.getElementById('revision-content')?.focus({preventScroll:true});
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      const typing = t.tagName === 'TEXTAREA' || t.tagName === 'INPUT';
-      if (practiceIds || editing || variantBusy || e.metaKey || e.altKey || t.closest('#study-card-list, button, a, select, summary')) return;
-      if (typing && !(e.key === 'Enter' && (e.ctrlKey || e.metaKey))) return;
-      if (!revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); setRevealed(true); }
-      else if (revealed && ['1', '2', '3', '4'].includes(e.key)) onRate(Number(e.key) as Grade);
-      else if (e.key.toLowerCase() === 'z' && !typing) onUndo();
+      const t = e.target instanceof HTMLElement ? e.target : null;
+      const typing = Boolean(t?.closest('textarea, input, [contenteditable]'));
+      if (phase !== 'ready' || !session || practiceIds || editing || variantBusy || busy.current ||
+          e.defaultPrevented || e.repeat || e.isComposing || e.metaKey || e.altKey ||
+          t?.closest('#study-card-list, button, a, select, summary')) return;
+      if (typing && !(e.key === 'Enter' && e.ctrlKey && t?.id === 'recall-answer')) return;
+      if (e.ctrlKey && e.key !== 'Enter') return;
+      const hasCard = !isFinished(session) && Boolean(previewId ?? currentCardId(session));
+      if (hasCard && e.key === ' ') { e.preventDefault(); setRevealed(value => !value); }
+      else if (hasCard && !revealed && e.key === 'Enter') { e.preventDefault(); setRevealed(true); }
+      else if (hasCard && revealed && !previewId && ['1', '2', '3', '4'].includes(e.key)) { e.preventDefault(); void onRate(Number(e.key) as Grade); }
+      else if (e.key.toLowerCase() === 'z' && !typing) void onUndo();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [revealed, onRate, onUndo, editing, variantBusy,practiceIds,navigatorOpen]);
+  }, [phase,session,revealed,previewId,onRate,onUndo,editing,variantBusy,practiceIds]);
 
   const areaCards=useMemo(()=>Array.from(cards.values()).filter(c=>scopeIds.has(c.id)),[cards,scopeIds]);
   const activeId = session ? (previewId ?? currentCardId(session)) : undefined;
@@ -382,7 +395,7 @@ function Review() {
           <div className="recall-input"><label htmlFor="recall-answer">Your answer (optional)</label><textarea id="recall-answer" aria-label="Your answer (optional)" placeholder={PUBLIC_MODE?"Type your answer (optional)":"Type your answer (optional; saved with your rating)"} maxLength={12000} rows={2} value={answer} disabled={variantBusy} onChange={(e) => setAnswer(e.target.value)} /></div>
           {PUBLIC_MODE&&<p className="small muted">Written answers are saved only when enabled in your account and the choice can be checked when you rate. <Link href="/privacy/settings">Privacy settings</Link>. Do not enter personal details.</p>}
           <div className="row recall-actions">
-            <button className="btn primary" disabled={variantBusy} onClick={() => setRevealed(true)}>Show answer <kbd>Space</kbd></button>
+            <button type="button" className="btn primary" disabled={variantBusy} onClick={flipAnswer} aria-keyshortcuts="Space">Show answer <kbd>Space</kbd></button>
             <button className="btn" onClick={skipCurrentCard}>Skip card</button>
             {session.recallChecks?.[card.id]&&!variant&&<button className="btn" disabled={variantBusy||Boolean(answer.trim())} onClick={()=>void varyQuestion()}>{variantBusy?'Rewording…':'Try AI rewording (optional)'}</button>}
             <button className="btn" onClick={() => askAI('hint')} disabled={ai?.loading}>Hint</button>
@@ -392,6 +405,8 @@ function Review() {
       )}
 
       </div>
+
+      {previewId && <button type="button" className="btn sm" onClick={flipAnswer} aria-keyshortcuts="Space">{revealed?'Hide answer':'Show answer'} <kbd>Space</kbd></button>}
 
       {revealed && !previewId && (
         <section className="rating-section stack">
@@ -403,6 +418,7 @@ function Review() {
             ))}
           </div>
           <div className="row">
+            <button type="button" className="btn sm" onClick={flipAnswer} aria-keyshortcuts="Space">Hide answer <kbd>Space</kbd></button>
             <button className="btn sm" onClick={() => askAI('explain')} disabled={ai?.loading}>Explain</button>
             <button className="btn sm" onClick={skipCurrentCard}>Skip without rating</button>
             {answer.trim() && <button className="btn sm" onClick={() => askAI('check')} disabled={ai?.loading}>Check my answer with AI</button>}

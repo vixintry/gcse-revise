@@ -108,6 +108,25 @@ try{
     }finally{db.close();}
   });
   const beforePractice=await readStudy();
+  // Space in a text field types a space, not a card flip.
+  await answer.press('End');
+  await answer.press('Space');
+  assert.equal(await answer.inputValue(),'unfinished scheduled answer ');
+  assert.equal(await page.locator('.card-a').count(),0);
+  await answer.press('Backspace');
+  await page.locator('#revision-content').focus();
+  await page.keyboard.press('Space');
+  await page.locator('.card-a').waitFor();
+  await page.keyboard.press('Space');
+  await page.locator('.card-a').waitFor({state:'hidden'});
+  assert.equal(await answer.inputValue(),'unfinished scheduled answer');
+  // A mouse/touch reveal also leaves keyboard flipping and ratings available.
+  await page.getByRole('button',{name:/^Show answer/}).click();
+  await page.locator('.card-a').waitFor();
+  await page.keyboard.press('Space');
+  await page.locator('.card-a').waitFor({state:'hidden'});
+  assert.equal(await answer.inputValue(),'unfinished scheduled answer');
+  assert.equal(await readStudy(),beforePractice,'Flipping a scheduled card must not change its history or schedule');
   await page.getByRole('button',{name:'Browse flashcards'}).click();
   await page.locator('.revision-settings > summary').click();
   await page.getByLabel('Filter flashcards').selectOption('studied');
@@ -120,9 +139,26 @@ try{
   await page.getByRole('heading',{name:'Extra practice',exact:true}).waitFor();
   await page.getByText('Yesterday question',{exact:true}).waitFor();
   assert.equal(await page.getByText('Yesterday answer',{exact:true}).count(),0);
+  const practiceAnswer=page.getByLabel('Practice answer (optional)');
+  await practiceAnswer.fill('practice draft');
+  await practiceAnswer.press('End');
+  await practiceAnswer.press('Space');
+  assert.equal(await practiceAnswer.inputValue(),'practice draft ');
+  assert.equal(await page.locator('.card-a').count(),0);
+  await practiceAnswer.press('Backspace');
+  await page.getByRole('heading',{name:'Extra practice',exact:true}).focus();
+  await page.keyboard.press('Space');
+  await page.getByText('Yesterday answer',{exact:true}).waitFor();
+  await page.keyboard.press('Space');
+  await page.locator('.card-a').waitFor({state:'hidden'});
+  assert.equal(await practiceAnswer.inputValue(),'practice draft');
+  await page.getByRole('button',{name:/Show practice answer/}).click();
+  await page.getByRole('button',{name:/Hide practice answer/}).click();
+  await page.locator('.card-a').waitFor({state:'hidden'});
+  assert.equal(await practiceAnswer.inputValue(),'practice draft');
   await page.getByRole('button',{name:/Show practice answer/}).click();
   await page.getByText('Yesterday answer',{exact:true}).waitFor();
-  await page.getByRole('button',{name:/^Again/}).click();
+  await page.keyboard.press('1');
   await page.getByRole('button',{name:/Show practice answer/}).click();
   await page.getByRole('button',{name:/^Good/}).click();
   await page.getByRole('button',{name:/Show practice answer/}).click();
@@ -182,6 +218,11 @@ try{
   await page.getByRole('button',{name:'Browse flashcards'}).click();
   await sidebar.waitFor();
   await main.getByRole('button',{name:/Show answer/}).click();
+  await main.getByRole('group',{name:'How well did you recall this?'}).waitFor();
+  await main.getByRole('button',{name:/Hide answer/}).click();
+  await main.locator('.card-a').waitFor({state:'hidden'});
+  assert.equal(await main.getByLabel('Your answer (optional)').inputValue(),'desktop draft');
+  await page.keyboard.press('Space');
   await main.getByRole('group',{name:'How well did you recall this?'}).waitFor();
   assert.equal(await main.getByRole('heading',{name:'How well did you recall this?'}).count(),0,'No redundant visible rating heading');
   await page.emulateMedia({reducedMotion:'reduce'});

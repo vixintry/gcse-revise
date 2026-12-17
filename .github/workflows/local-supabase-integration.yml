@@ -43,6 +43,13 @@ jobs:
           if [ -f supabase/config.toml ]; then
             sed -i '0,/^enable_signup = true/s//enable_signup = false/' supabase/config.toml
           fi
+          mkdir -p supabase/templates
+          printf '%s\n' '<p>Retain recovery code: {{ .Token }}</p>' > supabase/templates/recovery.html
+          cat >> supabase/config.toml <<'TOML'
+          [auth.email.template.recovery]
+          subject = "Retain disposable recovery test"
+          content_path = "./supabase/templates/recovery.html"
+          TOML
           trap '"$cli" stop --no-backup >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
           # Do not print local development keys.
           "$cli" start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,storage-api,supavisor,postgres-meta > "$work/start.log" 2>&1 || { echo 'Disposable stack failed to start.'; exit 1; }

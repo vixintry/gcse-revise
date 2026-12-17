@@ -20,7 +20,42 @@ async function account(){
   assert.ok(user.id);created.push(user.id);
   const session=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});
   assert.equal(session.user.id,user.id);
-  return {id:user.id,token:session.access_token,refresh:session.refresh_token};
+  return {id:user.id,email,password,token:session.access_token,refresh:session.refresh_token};
+}
+async function recoveryDrill(){
+  const fixture=await account();
+  const next='Reset-'+randomUUID()+'-9!';
+  await call('/auth/v1/recover',{method:'POST',body:{email:fixture.email}});
+  // Mailpit is loopback-only, part of this disposable CLI stack. Never read or log real mail or OTPs.
+  let message;
+  for(let attempt=0;attempt<20&&!message;attempt++){
+    const res=await fetch('http://127.0.0.1:54324/api/v1/messages',{redirect:'error',signal:AbortSignal.timeout(5000)});
+    assert.ok(res.ok,'Local mail capture available');
+    const body=await res.json();
+    message=body.messages?.find(m=>m.Subject==='Retain disposable recovery test'&&m.To?.some(t=>t.Address===fixture.email));
+    if(!message)await new Promise(r=>setTimeout(r,500));
+  }
+  assert.ok(message?.ID,'Synthetic recovery message received');
+  const detail=await fetch('http://127.0.0.1:54324/api/v1/message/'+encodeURIComponent(message.ID),{redirect:'error',signal:AbortSignal.timeout(5000)});
+  assert.ok(detail.ok);
+  const content=await detail.json();
+  const otp=(String(content.HTML??'')+' '+String(content.Text??'')).match(/Retain recovery code:\\s*(\\d{6,10})/)?.[1];
+  assert.ok(otp,'Recovery code is present');
+  const recovery=await call('/auth/v1/verify',{method:'POST',body:{email:fixture.email,token:otp,type:'recovery'}});
+  assert.equal(recovery.user.id,fixture.id);
+  await call('/auth/v1/user',{method:'PUT',token:recovery.access_token,body:{password:next}});
+  await call('/auth/v1/logout?scope=global',{method:'POST',token:recovery.access_token});
+  async function denied(path,body){
+    const res=await fetch(base+path,{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10000)});
+    assert.ok(res.status>=400&&res.status<500,'Expected denial of '+path);
+  }
+  await denied('/auth/v1/verify',{email:fixture.email,token:otp,type:'recovery'});
+  await denied('/auth/v1/token?grant_type=password',{email:fixture.email,password:fixture.password});
+  const fresh=await call('/auth/v1/token?grant_type=password',{method:'POST',body:{email:fixture.email,password:next}});
+  assert.equal(fresh.user.id,fixture.id);
+  await denied('/auth/v1/token?grant_type=refresh_token',{refresh_token:fixture.refresh});
+  await call('/auth/v1/logout?scope=global',{method:'POST',token:fresh.access_token});
+  console.log('Disposable local recovery: email code, account binding, reset, one-time use and session revocation passed.');
 }
 const study=['folders','decks','cards','reviews','misconceptions','memories','planner_records'];
 try{
@@ -53,6 +88,7 @@ try{
     assert.equal((await call('/rest/v1/'+table+'?user_id=eq.'+a.id,{key:admin})).length,0,table);
   }
   console.log('Disposable local Supabase: real auth, isolation, export, redaction, refresh revocation and account cascade passed.');
+  await recoveryDrill();
 }finally{
   for(const id of created)await call('/auth/v1/admin/users/'+id,{method:'DELETE',key:admin}).catch(()=>{console.error('Local fixture cleanup failed; reset the disposable stack.');});
 }

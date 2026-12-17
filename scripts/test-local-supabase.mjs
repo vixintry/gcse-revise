@@ -39,7 +39,7 @@ async function recoveryDrill(){
   const detail=await fetch('http://127.0.0.1:54324/api/v1/message/'+encodeURIComponent(message.ID),{redirect:'error',signal:AbortSignal.timeout(5000)});
   assert.ok(detail.ok);
   const content=await detail.json();
-  const otp=(String(content.HTML??'')+' '+String(content.Text??'')).match(/Retain recovery code:\\s*(\\d{6,10})/)?.[1];
+  const otp=(String(content.HTML??'')+' '+String(content.Text??'')).match(/Retain recovery code:\s*(\d{6,10})/)?.[1];
   assert.ok(otp,'Recovery code is present');
   const recovery=await call('/auth/v1/verify',{method:'POST',body:{email:fixture.email,token:otp,type:'recovery'}});
   assert.equal(recovery.user.id,fixture.id);

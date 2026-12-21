@@ -20,6 +20,7 @@ export async function syncOnce(db: AppDB, remote: Remote, nowMs?: number, clock:
   await learnClockOffset(db, remote, clock);
   let pulled = 0, pushed = 0;
   for (const t of SYNC_TABLES) pulled += await pullTable(db, remote, t);
+  await db.meta.put({ key: 'plannerPulled', value: true });
   for (const t of SYNC_TABLES) pushed += await pushTable(db, remote, t);
   const deleted = await pushTombstones(db, remote);
   const at = nowMs ?? clock.now();
@@ -57,10 +58,36 @@ async function ensureAccount(db: AppDB, uid: string): Promise<void> {
     throw new SyncError('different_account', 'This browser already holds data synced to a different account. Sign back in to that account, or clear this site\'s data to start fresh.');
   }
   if (current) return;
-  await db.transaction('rw', [db.decks, db.cards, db.reviews, db.misconceptions, db.memories, db.meta], async () => {
+  await db.transaction('rw', [...SYNC_TABLES.map(t => db.table(t)), db.meta], async () => {
     await db.cards.toCollection().modify((c: any) => { c.schedAt ??= c.fsrs?.last_review ? new Date(c.fsrs.last_review).getTime() : c.createdAt; });
     for (const t of SYNC_TABLES) await db.table(t).toCollection().modify({ dirty: 1 });
     await db.meta.put({ key: 'userId', value: uid });
+  });
+}
+
+/**
+ * Explicit local-owner-authorized migration only. The caller verifies the destination
+ * identity and gets confirmation first. Never erase study records or change the old cloud.
+ */
+export async function migrateLocalAccount(db: AppDB, remote: Remote, destination: string): Promise<void> {
+  const previous = (await db.meta.get('userId'))?.value;
+  if (typeof previous !== 'string' || previous === destination) throw new Error('No different local account to migrate.');
+  if (await remote.userId() !== destination) throw new Error('The destination account changed.');
+  for (const table of SYNC_TABLES) {
+    if ((await remote.pull(table, null, 0, 1)).length) throw new Error('The destination account already contains records. Migration stopped without changing local study data.');
+  }
+  if (await remote.userId() !== destination) throw new Error('The destination account changed.');
+  await db.transaction('rw', [...SYNC_TABLES.map(t => db.table(t)), db.meta, db.tombstones], async () => {
+    if ((await db.meta.get('userId'))?.value !== previous) throw new Error('The local account changed. Migration stopped.');
+    const oldMeta = (await db.meta.toArray()).filter(r => r.key === 'userId' || r.key.startsWith('cursor:') || ['lastSyncAt', 'clockOffset', 'plannerPulled'].includes(r.key));
+    // Retain old sync metadata and pending deletions locally for recovery; do not send
+    // old-project deletion instructions to the new cloud.
+    await db.meta.put({ key: 'migrationArchive:' + previous + ':' + Date.now(), value: { meta: oldMeta, tombstones: await db.tombstones.toArray() } });
+    await db.tombstones.clear();
+    await db.meta.bulkDelete(oldMeta.map(r => r.key));
+    await db.cards.toCollection().modify(c => { c.schedAt ??= c.fsrs?.last_review ? new Date(c.fsrs.last_review).getTime() : c.createdAt; });
+    for (const table of SYNC_TABLES) await db.table(table).toCollection().modify({ dirty: 1 });
+    await db.meta.put({ key: 'userId', value: destination });
   });
 }
 

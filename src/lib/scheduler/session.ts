@@ -1,3 +1,4 @@
+import { byPosition } from '../order';
 import { retrievability, State, type Card, type Grade } from './fsrs';
 
 /**
@@ -21,19 +22,24 @@ export interface CardProgress {
 export interface Step {
   eventId: string;
   cardId: string;
-  grade: Grade;
+  grade: Grade | null;
   queueBefore: string[];
   progressBefore: CardProgress | undefined;
   doneBefore: string[];
   commit: Grade | null;
+  kind: 'rate' | 'skip';
+  skippedBefore: string[];
 }
 export interface Session {
   queue: string[];
   newIds: string[];
   progress: Record<string, CardProgress>;
   done: string[];
+  skipped: string[];
+  order: string[];
   total: number;
   steps: Step[];
+  recallChecks?: Record<string, {risk:number; reasons:string[]; features?:number[]}>;
 }
 
 export const AGAIN_GAP = 4;
@@ -41,7 +47,7 @@ export const HARD_GAP = 5;
 export const CONFIRM_GAP = 10;
 
 export function createSession(queue: string[], newIds: string[]): Session {
-  return { queue: [...queue], newIds: [...newIds], progress: {}, done: [], total: queue.length, steps: [] };
+  return { queue: [...queue], newIds: [...newIds], progress: {}, done: [], skipped: [], order: [...queue], total: queue.length, steps: [] };
 }
 
 export const currentCardId = (s: Session): string | undefined => s.queue[0];
@@ -58,7 +64,9 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
   let { needed, goodStreak } = p;
   let gap: number | null = null; // null = card is finished
 
-  if (grade === 1) {
+  const check = Boolean(session.recallChecks?.[cardId]);
+  if (check) { gap = null; }
+  else if (grade === 1) {
     const misses = grades.filter((g) => g === 1).length;
     needed = 2;
     goodStreak = 0;
@@ -78,14 +86,15 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
   let commit: Grade | null = null;
   if (gap === null) {
     done.push(cardId);
-    commit = Math.min(...grades) as Grade;
+    // Successful early verification is evidence only; failures update FSRS once.
+    commit = check && grade >= 3 ? null : Math.min(...grades) as Grade;
   } else {
     queue.splice(Math.min(gap, queue.length), 0, cardId);
   }
 
   const step: Step = {
     eventId, cardId, grade,
-    queueBefore: session.queue, progressBefore: prev, doneBefore: session.done, commit,
+    queueBefore: session.queue, progressBefore: prev, doneBefore: session.done, commit, kind: 'rate', skippedBefore: session.skipped,
   };
   return {
     cardId, commit,
@@ -97,6 +106,34 @@ export function rate(session: Session, grade: Grade, eventId: string): { session
   };
 }
 
+/** Move a queued card to the front, or add a valid library card to this session. */
+export function jumpTo(session: Session, cardId: string, isNew = false, allowAdd = isNew): Session {
+  const index = session.queue.indexOf(cardId);
+  if (index === 0) return session;
+  if (index > 0) return { ...session, queue: [cardId, ...session.queue.slice(0, index), ...session.queue.slice(index + 1)] };
+  if (!allowAdd || session.done.includes(cardId) || session.skipped.includes(cardId)) return session;
+  const order = session.order.includes(cardId) ? session.order : [...session.order, cardId];
+  return {
+    ...session,
+    queue: [cardId, ...session.queue],
+    order,
+    total: order.length,
+    newIds: isNew && !session.newIds.includes(cardId) ? [...session.newIds, cardId] : session.newIds,
+  };
+}
+
+/** Skip the current card for this session only. It is not rated or rescheduled. */
+export function skipCurrent(session: Session, eventId: string): Session {
+  const cardId = session.queue[0];
+  if (!cardId) return session;
+  const step: Step = {
+    eventId, cardId, grade: null, queueBefore: session.queue,
+    progressBefore: session.progress[cardId], doneBefore: session.done,
+    commit: null, kind: 'skip', skippedBefore: session.skipped,
+  };
+  return { ...session, queue: session.queue.slice(1), skipped: [...session.skipped, cardId], steps: [...session.steps, step] };
+}
+
 export function undo(session: Session): { session: Session; step: Step } | null {
   const step = session.steps[session.steps.length - 1];
   if (!step) return null;
@@ -105,14 +142,14 @@ export function undo(session: Session): { session: Session; step: Step } | null 
   else delete progress[step.cardId];
   return {
     step,
-    session: { ...session, queue: step.queueBefore, done: step.doneBefore, progress, steps: session.steps.slice(0, -1) },
+    session: { ...session, queue: step.queueBefore, done: step.doneBefore, skipped: step.skippedBefore, progress, steps: session.steps.slice(0, -1) },
   };
 }
 
 // ---------------- queue building ----------------
 
-export interface QueueCard { id: string; deckId: string; createdAt: number; fsrs: Card }
-export interface BuildOptions { now: Date; newLimit: number; maxCards: number; mode: 'due' | 'weak' }
+export interface QueueCard { id: string; deckId: string; createdAt: number; position?: number; fsrs: Card }
+export interface BuildOptions { now: Date; newLimit: number; maxCards: number; mode: 'due' | 'weak'; excludeIds?: ReadonlySet<string> }
 
 const byUrgency = (now: Date) => (a: QueueCard, b: QueueCard) =>
   retrievability(a.fsrs, now) - retrievability(b.fsrs, now) ||
@@ -132,14 +169,15 @@ function interleaveByDeck(cards: QueueCard[]): QueueCard[] {
 
 export function buildSession(cards: QueueCard[], opts: BuildOptions): Session {
   const { now, newLimit, maxCards, mode } = opts;
-  const seen = cards.filter((c) => c.fsrs.state !== State.New);
+  const available = opts.excludeIds ? cards.filter(c => !opts.excludeIds!.has(c.id)) : cards;
+  const seen = available.filter((c) => c.fsrs.state !== State.New);
   const pool = mode === 'weak'
     ? seen.filter((c) => c.fsrs.lapses >= 1 || c.fsrs.difficulty >= 7)
     : seen.filter((c) => c.fsrs.due.getTime() <= now.getTime());
 
-  const newCards = mode === 'weak' ? [] : cards
+  const newCards = mode === 'weak' ? [] : available
     .filter((c) => c.fsrs.state === State.New)
-    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
+    .sort(byPosition)
     .slice(0, Math.max(0, newLimit));
   const reviews = interleaveByDeck([...pool].sort(byUrgency(now))).slice(0, Math.max(0, maxCards - newCards.length));
 

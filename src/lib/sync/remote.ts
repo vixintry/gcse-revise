@@ -94,6 +94,18 @@ export class SupabaseRemote implements Remote {
 
   async userId(): Promise<string> { return (await this.validSession()).user.id; }
 
+  get projectHost(): string { return new URL(this.cfg.url).hostname; }
+
+  /** Verify the session against the configured project, not the cached browser user. */
+  async verifiedUser(): Promise<{ id: string; email: string }> {
+    const res = await this.request('/auth/v1/user', { method: 'GET' }, true);
+    const u = await res.json();
+    if (typeof u?.id !== 'string' || typeof u?.email !== 'string' || u.id !== this.session()?.user.id) {
+      throw new SyncError('rejected', 'Could not verify this account. Sign out and sign into the intended project again.');
+    }
+    return { id: u.id, email: u.email };
+  }
+
   /** A valid access token for calling this app's own server (AI features), or null when signed out. */
   async accessToken(): Promise<string | null> {
     try { return (await this.validSession()).access_token; } catch { return null; }
@@ -131,7 +143,7 @@ export class SupabaseRemote implements Remote {
     const msg: string = body?.message ?? body?.msg ?? body?.error_description ?? body?.error ?? `Request failed (${res.status})`;
     if (res.status === 429) throw new SyncError('rate_limited', 'The cloud is rate limiting requests. Retrying shortly.', true);
     if (res.status >= 500) throw new SyncError('server', 'The cloud had a problem. Retrying shortly.', true);
-    if (path.startsWith('/rest/') && (res.status === 404 || body?.code === 'PGRST205' || body?.code === '42P01')) throw new SyncError('setup_needed', 'The cloud tables are not set up yet. Run the SQL setup file in Supabase.');
+    if (path.startsWith('/rest/') && (res.status === 404 || body?.code === 'PGRST205' || body?.code === '42P01')) throw new SyncError('setup_needed', `Cloud setup error: ${new URL(this.cfg.url).hostname} · ${path.split('?')[0]} · HTTP ${res.status}${typeof body?.code === 'string' && /^[A-Z0-9_]{1,20}$/.test(body.code) ? ` (${body.code})` : ''}. Check that this is your intended project and that the endpoint is available to authenticated users.`);
     throw new SyncError('rejected', msg);
   }
 

@@ -1,6 +1,6 @@
 import type { AppDB } from '../db';
 import { systemClock, type Clock } from '../clock';
-import { lastSyncAt, pendingCount, syncOnce, type SyncReport } from './engine';
+import { lastSyncAt, pendingCount, syncOnce, migrateLocalAccount, type SyncReport } from './engine';
 import { SyncError, type SupabaseRemote } from './remote';
 
 export type SyncState = 'unconfigured' | 'signed_out' | 'idle' | 'syncing' | 'offline' | 'error' | 'setup_needed' | 'auth_expired' | 'different_account';
@@ -120,6 +120,25 @@ export class SyncManager {
       this.failures++;
       this.retryTimer = this.timers.setTimeout(() => { this.retryTimer = null; void this.syncNow(); }, backoffMs(this.failures));
     }
+  }
+
+  // ---- explicit account migration ----
+  get projectHost(): string | undefined { return this.remote?.projectHost; }
+
+  async migrateToCurrentAccount(expectedHost: string, expectedEmail: string): Promise<void> {
+    const remote = this.remote;
+    if (!remote || this.running || this.snap.state !== 'different_account') throw new Error('Migration is not available right now. Click Sync now first.');
+    if (remote.projectHost !== expectedHost) throw new Error('The project does not match. Check your new project URL.');
+    this.running = true;
+    try {
+      const user = await remote.verifiedUser();
+      if (user.email.toLowerCase() !== expectedEmail.trim().toLowerCase()) throw new Error('The signed-in email does not match. No data was moved.');
+      await migrateLocalAccount(this.db, remote, user.id);
+      this.clock.setOffset(0);
+      this.set({ state: 'idle', message: undefined, lastSyncAt: undefined, clockOffsetMs: 0 });
+      await this.refreshPending();
+    } finally { this.running = false; }
+    await this.syncNow();
   }
 
   // ---- account ----

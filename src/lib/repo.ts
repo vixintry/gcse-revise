@@ -1,6 +1,8 @@
 import { AppDB, type CardRec, type Deck, type Folder, type Diagnosis, type Memory, type MisconceptionStatus, type ReviewRec, type SyncTable } from './db';
 import { RULES, deriveMemories, reconcile } from './learning/misconceptions';
 import { newFsrsCard, scheduleCard, type Grade } from './scheduler/fsrs';
+import { byPosition, itemKey, moveItem, type LibraryItem } from './order';
+import { normaliseAppearance, type LibraryAppearance } from './libraryAppearance';
 import { systemClock, type Clock } from './clock';
 
 export const uid = (): string =>
@@ -19,6 +21,52 @@ const tomb = (table: SyncTable, id: string, deletedAt: number) => ({ key: `${tab
  */
 export function makeRepo(db: AppDB, clock: Clock = systemClock) {
   const repo = {
+    /** Update only visual preferences, keeping hierarchy and learning data unchanged. */
+    async setLibraryAppearance(item: LibraryItem, patch: LibraryAppearance, now = new Date(clock.now())): Promise<void> {
+      const table = item.kind === 'folder' ? db.folders : db.decks;
+      await db.transaction('rw', table, async () => {
+        const existing = await table.get(item.id);
+        if (!existing) throw new Error('Library item no longer exists');
+        const appearance = normaliseAppearance({ ...existing.appearance, ...patch });
+        await table.update(item.id, { appearance, updatedAt: Math.max(now.getTime(), existing.updatedAt + 1), dirty: DIRTY });
+      });
+    },
+
+    /** Reorder mixed folders/decks within one parent, without changing the hierarchy. */
+    async reorderLibrary(parentId: string | undefined, source: LibraryItem, target: LibraryItem, now = new Date(clock.now())): Promise<void> {
+      await db.transaction('rw', db.folders, db.decks, async () => {
+        const [folders, decks] = await Promise.all([db.folders.toArray(), db.decks.toArray()]);
+        const siblings = [
+          ...folders.filter(f => f.parentId === parentId).map(f => ({ ...f, kind: 'folder' as const })),
+          ...decks.filter(d => d.folderId === parentId).map(d => ({ ...d, kind: 'deck' as const })),
+        ].sort(byPosition);
+        const from = siblings.findIndex(x => itemKey(x) === itemKey(source));
+        const to = siblings.findIndex(x => itemKey(x) === itemKey(target));
+        if (from < 0 || to < 0) throw new Error('Only items in the same folder can be reordered');
+        if (from === to) return;
+        const ordered = moveItem(siblings, from, to);
+        for (const [position, item] of ordered.entries()) {
+          if (item.position === position) continue;
+          const patch = { position, updatedAt: Math.max(now.getTime(), item.updatedAt + 1), dirty: DIRTY };
+          if (item.kind === 'folder') await db.folders.update(item.id, patch);
+          else await db.decks.update(item.id, patch);
+        }
+      });
+    },
+
+    /** Card ordering is separate from card content and FSRS scheduling. */
+    async reorderCards(deckId: string, sourceId: string, targetId: string, now = new Date(clock.now())): Promise<void> {
+      await db.transaction('rw', db.cards, async () => {
+        const cards = (await db.cards.where('deckId').equals(deckId).toArray()).sort(byPosition);
+        const from = cards.findIndex(c => c.id === sourceId), to = cards.findIndex(c => c.id === targetId);
+        if (from < 0 || to < 0) throw new Error('Only cards in the same deck can be reordered');
+        if (from === to) return;
+        for (const [position, card] of moveItem(cards, from, to).entries()) {
+          if (card.position !== position) await db.cards.update(card.id, { position, orderAt: Math.max(now.getTime(), (card.orderAt ?? 0) + 1), dirty: DIRTY });
+        }
+      });
+    },
+
     async createFolder(input: { name: string; parentId?: string }, now = new Date(clock.now())): Promise<Folder> {
       const name = input.name.trim();
       if (!name) throw new Error('Folder name is required');
@@ -48,7 +96,7 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
         visited.add(ancestor);
         ancestor = (await db.folders.get(ancestor))?.parentId;
       }
-      await db.folders.update(id, { parentId, updatedAt: now.getTime(), dirty: DIRTY });
+      await db.folders.update(id, { parentId, position: now.getTime(), updatedAt: now.getTime(), dirty: DIRTY });
     },
 
     async renameDeck(deckId: string, nameInput: string, now = new Date(clock.now())): Promise<void> {
@@ -61,7 +109,7 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
     async moveDeck(deckId: string, folderId?: string, now = new Date(clock.now())): Promise<void> {
       if (!(await db.decks.get(deckId))) throw new Error('Deck does not exist');
       if (folderId && !(await db.folders.get(folderId))) throw new Error('Destination folder does not exist');
-      await db.decks.update(deckId, { folderId, updatedAt: now.getTime(), dirty: DIRTY });
+      await db.decks.update(deckId, { folderId, position: now.getTime(), updatedAt: now.getTime(), dirty: DIRTY });
     },
 
     /** Delete only this folder; keep its contents by moving them into its parent. */
@@ -121,7 +169,8 @@ export function makeRepo(db: AppDB, clock: Clock = systemClock) {
     async updateCard(id: string, patch: { front: string; back: string; topic?: string }, now = new Date(clock.now())): Promise<void> {
       const front = patch.front.trim(), back = patch.back.trim();
       if (!front || !back) throw new Error('A card needs both a question and an answer');
-      await db.cards.update(id, { front, back, topic: patch.topic?.trim().slice(0, 60) || undefined, updatedAt: now.getTime(), unverified: false, dirty: DIRTY });
+      const changed = await db.cards.update(id, { front, back, topic: patch.topic?.trim().slice(0, 60) || undefined, updatedAt: now.getTime(), unverified: false, dirty: DIRTY });
+      if (!changed) throw new Error('Card no longer exists');
     },
 
     async deleteCard(id: string, now = new Date(clock.now())): Promise<void> {

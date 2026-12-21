@@ -36,6 +36,6 @@ export function fromData(table: SyncTable, data: Record<string, any>): Record<st
 /** The single "last changed" number stored in the cloud's updated_at column. */
 export function updatedOf(table: SyncTable, rec: Record<string, any>): number {
   if (table === 'reviews') return rec.ts ?? 0;
-  if (table === 'cards') return Math.max(rec.updatedAt ?? 0, rec.schedAt ?? 0);
+  if (table === 'cards') return Math.max(rec.updatedAt ?? 0, rec.schedAt ?? 0, rec.orderAt ?? 0);
   return rec.updatedAt ?? 0;
 }

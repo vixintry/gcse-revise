@@ -1,7 +1,9 @@
 import type { AppDB } from '../db';
+import {eraseLocalWrittenAnswers} from '../local-answer-erasure';
+import type { PrivacyPurpose,PrivacyChoice } from '../account-privacy';
 import { systemClock, type Clock } from '../clock';
 import { lastSyncAt, pendingCount, syncOnce, migrateLocalAccount, type SyncReport } from './engine';
-import { SyncError, type SupabaseRemote } from './remote';
+import { SyncError, type SupabaseRemote, type SupportKind, type SupportReceipt } from './remote';
 
 export type SyncState = 'unconfigured' | 'signed_out' | 'idle' | 'syncing' | 'offline' | 'error' | 'setup_needed' | 'auth_expired' | 'different_account';
 export interface SyncSnapshot { state: SyncState; pending: number; lastSyncAt?: number; email?: string; message?: string; clockOffsetMs?: number }
@@ -23,6 +25,8 @@ export class SyncManager {
   private snap: SyncSnapshot;
   private listeners = new Set<() => void>();
   private running = false;
+  private stopped = false;
+  private accountGeneration = 0;
   private again = false;
   private failures = 0;
   private timer: unknown = null;
@@ -50,6 +54,7 @@ export class SyncManager {
 
   // ---- lifecycle ----
   start(): void {
+    this.stopped=false;
     void this.refreshPending().then(async () => {
       const saved = (await this.db.meta.get('clockOffset').catch(() => undefined))?.value;
       if (typeof saved === 'number') this.clock.setOffset(saved);
@@ -66,47 +71,55 @@ export class SyncManager {
   }
 
   stop(): void {
+    this.stopped=true;this.accountGeneration++;this.again=false;
     if (this.interval) clearInterval(this.interval);
+    this.interval=null;
     this.cleanup.forEach((f) => f());
     this.cleanup = [];
     if (this.timer) this.timers.clearTimeout(this.timer);
     if (this.retryTimer) this.timers.clearTimeout(this.retryTimer);
+    this.timer=null;this.retryTimer=null;
   }
 
   /** Every 10s: update the unsynced count, and sync if there is something to send or it has been a minute. */
   async tick(): Promise<void> {
     await this.refreshPending();
-    if (!this.remote?.session() || this.running || this.retryTimer || NEEDS_PERSON.includes(this.snap.state)) return;
+    if (this.stopped || !this.remote?.session() || this.running || this.retryTimer || NEEDS_PERSON.includes(this.snap.state)) return;
     if (this.snap.pending > 0 || this.timers.now() - (this.snap.lastSyncAt ?? 0) > 60_000) this.requestSync(0);
   }
 
   async refreshPending(): Promise<void> {
-    try { this.set({ pending: await pendingCount(this.db) }); } catch { /* database closed: ignore */ }
+    if(this.stopped)return;
+    try { const pending=await pendingCount(this.db);if(!this.stopped)this.set({ pending }); } catch { /* database closed: ignore */ }
   }
 
   requestSync(delayMs = 1500): void {
+    if(this.stopped)return;
     if (this.timer) this.timers.clearTimeout(this.timer);
     this.timer = this.timers.setTimeout(() => { this.timer = null; void this.syncNow(); }, delayMs);
   }
 
   /** Run one sync now. Never throws: problems are reported through the snapshot. */
   async syncNow(): Promise<void> {
-    if (!this.remote) return;
+    if (this.stopped||!this.remote) return;
     if (this.running) { this.again = true; return; }
     if (!this.remote.session()) { this.set({ state: 'signed_out', email: undefined }); return; }
     if (this.retryTimer) { this.timers.clearTimeout(this.retryTimer); this.retryTimer = null; }
     this.running = true;
+    const generation = this.accountGeneration;
     this.set({ state: 'syncing', message: undefined, email: this.remote.session()?.user.email });
     try {
       await this.sync(this.db, this.remote);
+      const syncedAt = await lastSyncAt(this.db);
+      if (generation !== this.accountGeneration || !this.remote.session()) return;
       this.failures = 0;
-      this.set({ state: 'idle', message: undefined, lastSyncAt: await lastSyncAt(this.db), clockOffsetMs: this.clock.offset() });
+      this.set({ state: 'idle', message: undefined, lastSyncAt: syncedAt, clockOffsetMs: this.clock.offset() });
     } catch (e) {
-      this.fail(e instanceof SyncError ? e : new SyncError('server', 'Something went wrong while syncing.', true));
+      if (generation === this.accountGeneration) this.fail(e instanceof SyncError ? e : new SyncError('server', 'Something went wrong while syncing.', true));
     } finally {
       this.running = false;
       await this.refreshPending();
-      if (this.again) { this.again = false; this.requestSync(0); }
+      if (!this.stopped&&this.again) { this.again = false; this.requestSync(0); }
     }
   }
 
@@ -142,16 +155,71 @@ export class SyncManager {
     await this.syncNow();
   }
 
-  async submitSupport(kind:'feedback'|'deletion', message:string):Promise<void> {
+  async eraseWrittenAnswers(){
+    if(!this.remote||!this.accountId||this.running||this.snap.state!=='idle')throw Error('Complete cloud sync first.');
+    const owner=this.accountId,generation=this.accountGeneration;
+    const count=await this.remote.eraseWrittenAnswers();
+    const current=()=>this.accountId===owner&&this.accountGeneration===generation;
+    if(!current())throw Error('Account changed.');
+    const localCount=await eraseLocalWrittenAnswers(this.db,owner,current);
+    await this.syncNow();
+    return {count,localCount,synced:current()&&!this.running&&this.snap.state==='idle'};
+  }
+
+  async exportAccountData(){
+    if(!this.remote||!this.accountId||this.snap.state==='different_account')throw Error('Sign in first.');
+    const owner=this.accountId,generation=this.accountGeneration;
+    const data=await this.remote.exportAccountData();
+    if(this.accountId!==owner||this.accountGeneration!==generation)throw Error('Account changed.');
+    return data;
+  }
+
+  async privacyChoices(){
+    if(!this.remote||!this.accountId||this.snap.state==='different_account')throw new Error('Sign in first.');
+    return this.remote.privacyChoices();
+  }
+  async setPrivacyChoice(purpose:PrivacyPurpose,choice:PrivacyChoice){
+    if(!this.remote||!this.accountId||this.snap.state==='different_account')throw new Error('Sign in first.');
+    await this.remote.setPrivacyChoice(purpose,choice);
+  }
+
+  async termsStatus(){
+    if(!this.remote||!this.accountId)throw new Error('Sign in first.');
+    return this.remote.termsStatus();
+  }
+  async acceptTerms(version:string){
+    if(!this.remote||!this.accountId)throw new Error('Sign in first.');
+    await this.remote.acceptTerms(version);
+  }
+
+  async supportReceipts():Promise<SupportReceipt[]>{
+    if(!this.remote||!this.accountId||this.snap.state==='different_account')throw new Error('Sign in first.');
+    const owner=this.accountId;
+    const receipts=await this.remote.supportReceipts();
+    if(this.accountId!==owner)throw new Error('Account changed.');
+    return receipts;
+  }
+
+  async submitSupport(kind:SupportKind, message:string):Promise<void> {
     if (!this.remote || !this.accountId || this.snap.state==='different_account') throw new Error('Sign in first.');
     await this.remote.verifiedUser();
     await this.remote.submitSupport(kind,message);
+  }
+
+  async revokeOtherSessions():Promise<void>{
+    if(!this.remote||!this.accountId)throw new Error('Sign in first.');
+    await this.remote.revokeOtherSessions();
+  }
+  async changePassword(current:string,next:string):Promise<{revoked:boolean}>{
+    if(!this.remote||!this.accountId)throw new Error('Sign in first.');
+    return this.remote.changePassword(current,next);
   }
 
   // ---- account ----
   async signIn(email: string, password: string): Promise<void> {
     if (!this.remote) throw new SyncError('rejected', 'Cloud sync is not configured.');
     await this.remote.signIn(email.trim(), password);
+    this.accountGeneration++;
     this.failures = 0;
     this.set({ state: 'idle', email: email.trim(), message: undefined });
     await this.syncNow();
@@ -161,13 +229,16 @@ export class SyncManager {
   async signUp(email: string, password: string): Promise<boolean> {
     if (!this.remote) throw new SyncError('rejected', 'Cloud sync is not configured.');
     const { needsConfirmation } = await this.remote.signUp(email.trim(), password);
-    if (!needsConfirmation) { this.set({ state: 'idle', email: email.trim(), message: undefined }); await this.syncNow(); }
+    if (!needsConfirmation) { this.accountGeneration++; this.set({ state: 'idle', email: email.trim(), message: undefined }); await this.syncNow(); }
     return needsConfirmation;
   }
 
   /** Signs out. Data stays on this device; it just stops syncing. */
   async signOut(): Promise<void> {
     if (!this.remote) return;
+    this.accountGeneration++;
+    this.again = false;
+    if (this.timer) { this.timers.clearTimeout(this.timer); this.timer = null; }
     const logout = this.remote.signOut();
     if (this.retryTimer) { this.timers.clearTimeout(this.retryTimer); this.retryTimer = null; }
     this.set({ state: 'signed_out', email: undefined, message: undefined });

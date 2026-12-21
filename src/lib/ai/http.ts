@@ -6,6 +6,27 @@ import { makeLimiter } from '../rateLimit';
 
 const MAX_BODY = 120_000;
 
+/** Bound bytes while reading, not just after allocating the entire request. */
+export async function boundedJson(req:Request):Promise<unknown|Response>{
+  const declared=req.headers.get('content-length');
+  if(declared!==null&&Number(declared)>MAX_BODY)return fail('invalid_input','Request is too large.',413);
+  if(!req.body)return fail('invalid_input','Request body must be JSON.');
+  const reader=req.body.getReader();
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  let size=0,text='';
+  try{
+    for(;;){
+      const {done,value}=await reader.read();if(done)break;
+      size+=value.byteLength;
+      if(size>MAX_BODY){void reader.cancel().catch(()=>{});return fail('invalid_input','Request is too large.',413);}
+      text+=decoder.decode(value,{stream:true});
+    }
+    text+=decoder.decode();
+    return JSON.parse(text);
+  }catch{void reader.cancel().catch(()=>{});return fail('invalid_input','Request body must be valid JSON.');}
+  finally{reader.releaseLock();}
+}
+
 const STATUS: Record<string, number> = {
   not_configured: 503, rate_limited: 429, timeout: 504, network: 502, upstream: 502, bad_output: 502, invalid_input: 400,
 };
@@ -42,9 +63,7 @@ export function createGuard(cfg: AuthConfig, deps?: AuthDeps & { clock?: () => n
       if (admission === 'limited') return fail('rate_limited', 'The beta integration quota has been reached. Try again later.', 429);
       if (admission !== 'allowed') return fail('not_configured', 'Online integrations are temporarily unavailable.', 503);
     }
-    const text = await req.text();
-    if (text.length > MAX_BODY) return fail('invalid_input', 'Request is too large.', 413);
-    try { return JSON.parse(text); } catch { return fail('invalid_input', 'Request body must be JSON.'); }
+    return boundedJson(req);
   };
 }
 

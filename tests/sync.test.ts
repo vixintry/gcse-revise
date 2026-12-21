@@ -200,6 +200,33 @@ describe('two devices, one cloud', () => {
     expect(cloud.count('user-2', 'cards')).toBe(0);
   });
 
+  it('hosted first sync refuses unowned study data without deleting or uploading it', async () => {
+    const cloud = new FakeCloud(), A = dev(cloud);
+    await seed(A);
+    const hosted = Object.assign(A.remote, {requireEmptyUnbound:true});
+    await expect(syncOnce(A.db, hosted)).rejects.toMatchObject({code:'different_account'});
+    expect(await A.db.cards.count()).toBe(3);
+    expect(await A.db.meta.get('userId')).toBeUndefined();
+    expect(cloud.rows.length).toBe(0);
+  });
+
+  it('hosted first sync refuses an unowned deletion queue',async()=>{
+    const cloud=new FakeCloud(), A=dev(cloud);
+    await A.db.tombstones.put({key:'cards:synthetic',table:'cards',id:'synthetic',deletedAt:1});
+    await expect(syncOnce(A.db,Object.assign(A.remote,{requireEmptyUnbound:true}))).rejects.toMatchObject({code:'different_account'});
+    expect(await A.db.tombstones.count()).toBe(1);
+    expect(cloud.rows.length).toBe(0);
+  });
+
+  it('hosted first sync accepts an empty profile and later syncs its owned records',async()=>{
+    const cloud=new FakeCloud(), A=dev(cloud);
+    const hosted=Object.assign(A.remote,{requireEmptyUnbound:true});
+    await syncOnce(A.db,hosted);
+    await seed(A,1);
+    await syncOnce(A.db,hosted);
+    expect(cloud.count('user-1','cards')).toBe(1);
+  });
+
   it('data from before cloud sync existed is uploaded on first sync', async () => {
     const cloud = new FakeCloud(), A = dev(cloud);
     const { recs } = await seed(A, 2);

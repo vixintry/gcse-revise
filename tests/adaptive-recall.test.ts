@@ -1,6 +1,6 @@
 import { describe,it,expect } from 'vitest';
-import { addRecallChecks, delayedFirsts, DAY_MS } from '@/lib/scheduler/adaptive-recall';
-import { createSession, rate, undo } from '@/lib/scheduler/session';
+import { addRecallChecks, delayedFirsts, retentionReport, DAY_MS } from '@/lib/scheduler/adaptive-recall';
+import { createSession, rate, undo, cancelPendingRecallChecks } from '@/lib/scheduler/session';
 import { newFsrsCard, scheduleCard } from '@/lib/scheduler/fsrs';
 import type { CardRec, ReviewRec } from '@/lib/db';
 
@@ -31,6 +31,22 @@ describe('adaptive recall',()=>{
     expect(bad.commit).toBe(1);
     expect(bad.session.queue).toEqual([]);
     expect(undo(bad.session)?.session.queue).toEqual(['extra']);
+  });
+  it('removes pending checks without reviving them through normal undo',()=>{
+    const s=addRecallChecks(regular,[card],[card],[],history,now,'adaptive');
+    const rated=rate(s,4,'normal').session;
+    const cancelled=cancelPendingRecallChecks(rated);
+    expect(cancelled.queue).not.toContain('extra');
+    expect(cancelled.done).toEqual(rated.done);
+    expect(cancelled.total).toBe(80);
+    expect(undo(cancelled)?.session.queue).not.toContain('extra');
+  });
+  it('keeps aggregate history but skips optional risk scoring when off',()=>{
+    const off=retentionReport([card],history,now,false);
+    expect(off.fragile).toEqual([]);
+    expect(off.decks.get('d')?.fragile).toBe(0);
+    expect(off.decks.get('d')?.cards).toBe(1);
+    expect(retentionReport([card],history,now,true).fragile).toHaveLength(1);
   });
   it('does not count immediate retries as delayed recall',()=>{
     expect(delayedFirsts(history)).toEqual([]);

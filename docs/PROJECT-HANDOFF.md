@@ -1,73 +1,78 @@
 # Retain project handoff
 
-Last updated: 2026-12-16. This is a durable project guide, not a dump of user data. Inspect the current code before making changes; branch state and behaviour can change.
+**21 December 2026 · Development branch: `feature/security-privacy-review` · [Draft PR #4](https://github.com/vixintry/gcse-revise/pull/4)**
 
-## Quick start for a new assistant
+The latest product change is the weekly planner in [fbe0e3d](https://github.com/vixintry/gcse-revise/commit/fbe0e3dca4d6e7bc21d96fa921358795eb893ad2). The protected beta still serves the previous list layout. Public release is on hold.
 
-Repository: `vixintry/gcse-revise`. Active branch at this handoff: `feature/revision-planner`. Read root `AGENTS.md`, `docs/FLASHCARD-GUIDE.md` and this file. If the task is code-related, inspect the exact relevant files from the current branch. Do not assume a new conversation has read GitHub automatically.
+## Resume work
 
-Suggested prompt to reuse:
-> Open my GitHub repo vixintry/gcse-revise, branch feature/revision-planner. Read AGENTS.md, docs/FLASHCARD-GUIDE.md and docs/PROJECT-HANDOFF.md first. Follow our established Retain workflow for this task.
+1. Check [AGENTS.md](../AGENTS.md), `git status -sb`, `git log -1 --oneline` and the PR head. Compare the SHA you are testing with the one you intend to change. [Local setup](../README.md#run-locally) works without credentials.
+2. Pick a feature in the [code map](#code-map). Read its implementation and tests before editing. For flashcard requests, use the [authoring guide](FLASHCARD-GUIDE.md).
+3. Run the relevant [checks](#verification). Record what passed on which commit. Update this page if the branch, feature behaviour, rollout status or next steps change.
 
-## Architecture and conventions
+## Environments
 
-Next.js/TypeScript, local-first IndexedDB (Dexie), optional Supabase cloud sync and optional AI provider. Run in local project with `npm run dev` (usually localhost:3000). Windows PowerShell workflow after a remote change: stop dev server, `git pull origin feature/revision-planner`, then `npm run dev`. If local edits/conflicts exist, inspect and preserve them; never force-reset user work.
+| Git ref | Purpose | How to recognise it |
+| --- | --- | --- |
+| [feature/security-privacy-review](https://github.com/vixintry/gcse-revise/tree/feature/security-privacy-review) | Active product and hosted development | Week/Agenda planner, current dashboard, compact revision navigator and privacy work. PR #4 targets the beta branch. |
+| [feature/public-beta](https://github.com/vixintry/gcse-revise/tree/feature/public-beta) | Protected Vercel production line | `819531f` has the older planner and expanded overdue list. Keep this deployment protected. |
+| [feature/revision-planner](https://github.com/vixintry/gcse-revise/tree/feature/revision-planner) | Personal app baseline | `a42c970`, [PR #3](https://github.com/vixintry/gcse-revise/pull/3). Only use for explicitly personal work. |
+| [main](https://github.com/vixintry/gcse-revise/tree/main) | GitHub default and older app baseline | New clones land here unless a branch is specified. The latest app is on the development branch above. |
 
-- `src/lib/db.ts`: local data model, Dexie v5 at handoff. Folders, decks, cards, reviews, memories, misconceptions, planner records, tombstones and meta.
-- `src/lib/repo.ts`: writes, dirty flags, card schedules and tombstones. Do not bypass repository methods for ordinary mutations. Review IDs are unique/immutable, with undo tombstones.
-- `src/lib/sync/`: local/cloud replication. JSON review records allow optional additional properties without new SQL columns. Existing migrations 0001_cloud_sync, 0002_server_time, 0003_nested_folders and 0005_planner_sync are documented in README. Do not claim new SQL is needed for UI-only or optional JSON changes.
-- `src/components/FolderTree.tsx`, `src/app/page.tsx`: nested library, folder/deck actions, ordering, colour and title styles. Folder deletion moves children up; deck deletion confirms and deletes its cards while retaining historical review events.
-- `src/lib/card-pairs.ts`, `src/lib/topic-batch.ts`, `src/lib/topic-import.ts`, `src/components/TopicImport.tsx`: deterministic per-deck and full-topic imports; see authoring guide for syntax. Reuse matching folders/decks; preview and append only; preserve existing schedules.
-- `src/app/deck/[id]/page.tsx`: card list, edit/delete/reorder, History link, imports and AI generation.
-- `src/lib/scheduler/fsrs.ts`, `src/lib/scheduler/session.ts`, `src/app/review/page.tsx`: long-term FSRS and short-term queue, card browser, editing, hints, typed answers, skip/undo and batch continuation.
-- `src/app/history/page.tsx`, `src/lib/review-history.ts`: complete rated-attempt history, per-session sequences and JSON export. Retains history for deleted cards; old records may lack card snapshots.
-- `src/lib/scheduler/adaptive-recall.ts`, `src/app/retention/page.tsx`: rare history-based recall checks, risk and retention analytics, optional preference (this browser), conservative personalisation.
-- `src/lib/learning/misconceptions.ts`, `/memory`: evidence-based recurring knowledge-gap patterns and user-editable learning notes. Optional AI analysis only when requested.
-- `src/app/api/tutor/route.ts`, `src/lib/ai/tutor.ts`: optional hint, explain, ask, check, vary and patterns modes. AI feedback never changes grades automatically.
-- `/backup`: local snapshot/export and empty-destination restore. Never overwrite a live library or upload personal backups to GitHub.
-- `/plan` and planner modules: task records sync independently; no server-side carry-forward job.
+[PR #1](https://github.com/vixintry/gcse-revise/pull/1) and [PR #2](https://github.com/vixintry/gcse-revise/pull/2) cover earlier folder navigation and ordering work. Their tips and the personal and beta baselines are ancestors of `fbe0e3d`. No separate merge of those PRs is needed to test the development branch. Their disposition is a maintainer decision.
 
-## Established feature behaviour
+**Deployment evidence.** On 21 December the Vercel deployment list showed production READY at `819531f` and a separate READY preview of `fbe0e3d`. A GitHub push may produce another preview. Recheck the production target and SHA before reporting a release. A preview build alone cannot establish database isolation, live login or migration status. The earlier preview setup used dummy provider settings. Never enter real account details to test it.
 
-### Revision and history
-Grades: 1 Again (forgot), 2 Hard (struggled), 3 Good (recalled), 4 Easy (instant). Normal session retry logic is already implemented: Again returns sooner and needs two Good recalls, Hard returns after five cards, Good may require confirmation for new/struggled cards, Easy finishes. On completion the lowest rating in that cycle is committed to FSRS. Do not equate final success with first-attempt mastery.
+**If the planner looks wrong:** check the running branch and origin first. On the review build, `/plan` shows Week and Agenda with an existing seven-day plan. Narrow screens show a day picker. A new browser profile needs a sample plan from `/plan/create`. An expanded list titled “overdue tasks” is a clue that the old build is running. Do not import over an existing plan to fix a version mismatch.
 
-Each rating event stores card/deck/session IDs, attempt index, grade and timestamp, whether schedule changed, and newer optional typed response, original question/answer snapshot, scheduled grade/due date, recall-check reasons/risk/features and AI-reworded question. E.g. 1 → 3 → 4 remains three events. Older events cannot retroactively recover typed answers or snapshots. No rating means no persisted attempt: skipped/unrated views are not logged. Undo deletes the event and restores FSRS when applicable.
+## Code map
 
-The history UI groups attempts by card and session, includes never-rated and deleted cards, and supports per-card JSON export. New card snapshots survive edits and deck deletion; old deleted-card records may show only an ID. Do not store or publish raw private answers in this repository.
+Paths are relative to the repo root. Test filenames are under `tests/`.
 
-### Adaptive recall
-The desired behaviour is rare checks of previously studied material, even outside the current topic, without disrupting the primary revision session. Risk combines FSRS retrievability, first-attempt weakness, repeat attempts, time since success, separate-day difficulty and inconsistency. These are heuristics, not a validated forgetting probability or exam grade. Delayed recall requires at least 24 hours between rated sessions.
+| Area | Start at | Focused checks |
+| --- | --- | --- |
+| Dashboard, nested folders, order and colours | [Dashboard](../src/app/page.tsx), [FolderTree](../src/components/FolderTree.tsx), [appearance](../src/lib/libraryAppearance.ts) | `folders.test.ts`, `order.test.ts`, `library-appearance.test.ts` |
+| Whole-topic import | [UI](../src/components/TopicImport.tsx), [parser](../src/lib/topic-batch.ts), [rows](../src/lib/card-pairs.ts), [writes](../src/lib/topic-import.ts) | `topic-import.test.ts`, `card-pairs.test.ts` |
+| Scheduled review and continuation | [Review](../src/app/review/page.tsx), [queue](../src/lib/scheduler/session.ts), [FSRS](../src/lib/scheduler/fsrs.ts) | `session.test.ts`, `revision-continuation.test.ts`, `session-navigation.test.ts` |
+| Navigator and extra practice | [Browser](../src/components/RevisionBrowser.tsx), [filters](../src/lib/scheduler/revision-browser.ts), [practice](../src/components/ExtraPractice.tsx) | `revision-browser.test.ts`, hosted browser smoke |
+| History, adaptive recall and notes | [History](../src/lib/review-history.ts), [recall](../src/lib/scheduler/adaptive-recall.ts), [patterns](../src/lib/learning/misconceptions.ts), [notes](../src/app/memory/page.tsx) | `review-history.test.ts`, `adaptive-recall.test.ts`, `misconceptions.test.ts` |
+| Timetable UI and preview | [Plan](../src/app/plan/page.tsx), [Timetable](../src/app/plan/Timetable.tsx), [CSS](../src/app/plan/planner.css), [layout helpers](../src/lib/timetable.ts), [builder UI](../src/app/plan/create/page.tsx) | `timetable.test.ts` and browser steps below |
+| Plan creation, storage and catch-up | [Builder](../src/lib/plan-builder.ts), [format](../src/lib/revision-plan.ts), [store](../src/lib/planner-store.ts), [scheduler](../src/lib/planner-schedule.ts) | `revision-plan.test.ts`, `planner-sync.test.ts`, `public-beta.test.ts` |
+| Data, sync and restore | [Dexie schema](../src/lib/db.ts), [writes](../src/lib/repo.ts), [sync](../src/lib/sync), [restore](../src/lib/backup-restore.ts) | `repo.test.ts`, `manager.test.ts`, `sync.test.ts`, `backup-restore.test.ts` |
+| Hosted access and privacy | [Gate](../src/components/PublicGate.tsx), [sync provider](../src/components/SyncProvider.tsx), [choices](../src/lib/account-privacy.ts), [migrations](../supabase/migrations) | `account-privacy.test.ts`, `hosted-session-csp.test.ts`, `written-answer-erasure.test.ts`, `combined-schema.test.ts` |
+| AI and Oak | [API routes](../src/app/api), [AI guard](../src/lib/ai/http.ts), [hosted quota](../src/lib/ai/public-quota.ts), [Oak](../src/lib/oak) | `integration-safety.test.ts`, `ai.test.ts`, `oak.test.ts` |
+| Navigation and visual system | [Shell](../src/app/layout.tsx), [base CSS](../src/app/globals.css), [theme and layout](../src/app/design.css), [charts](../src/components/StudyVisuals.tsx) | Browser checks at desktop and phone widths, keyboard, both themes |
 
-The current planner uses 25 regular cards per extra (35 in rare mode or after sufficient strong outcomes), max 3 extras per built session, no new/due/already queued/recently rated cards. Select by risk with a preference for current topic/same subject, sometimes other subjects. A Good/Easy check does not reschedule; Again/Hard commits a weak grade and does not postpone the old due date. Checks have one attempt and preserve their results in history. Personal calibration needs >=20 recent eligible checks including >=5 weak and >=5 strong outcomes. The dashboard reports delayed recall by deck, coverage, recent vs prior period and fragile-card indicators. Optional AI rewording and typed-mistake analysis use the configured provider on request, not automatically.
+## Behaviour to preserve
 
-### Continuing revision
-Keep default 10 new cards per batch (plus due cards). Completion screen offers **Continue with next set**, **Finish revision**, **Undo last action**. Continue reloads actual local cards/schedules and history, builds the next eligible batch in the same deck/folder/mode, gives it a new session ID and excludes every card from earlier batches (including skipped and recall checks). Previous-batch cards can be previewed but not accidentally rerated via the navigator. Users can continue until no more eligible cards remain. This does not force another review of not-yet-due cards.
+**Review.** The in-session queue handles short retries. FSRS handles long-term scheduling with fuzz disabled and a 90% retention target. Each scheduled rating is a separate attempt. Again needs two successful recalls, Hard returns after five other cards, and Good can require confirmation. The worst grade in a normal completed cycle reaches FSRS once. Undo reverses the affected event and schedule change. Space flips in both directions outside text entry and native controls. Continue builds a fresh batch in the same scope with a new session ID. It excludes earlier cards, including skips. The default batch adds up to ten new cards alongside due work. Extra practice is transient and preserves the scheduled card and its draft.
 
-### Privacy and safe updates
-The repo README describes a public repository; do not assume private visibility or commit identifying details, school information, personal revision history, backup JSON, keys or environment files. Store actual learner history in the app's account-scoped database, not GitHub. Documentation is appropriate for preferences, examples and code conventions.
+**History and library.** The wide-screen browser is on the right, with collapsed topics and decks, manual order and search. It can show earlier days even when the scheduled queue is empty. Folder deletion moves its contents up. Deck deletion retains rated history. Older events may lack snapshots. Hosted typed-answer storage depends on a verified account choice. Whole-topic imports preview and append, skipping duplicate questions within a deck. Edit an existing answer in place to keep its schedule.
 
-## Testing and known limitations
+**Learning notes.** The [pattern detector](../src/lib/learning/misconceptions.ts) checks the last 30 days of first attempts. A topic needs at least five attempts, three distinct forgotten cards, misses on two days and a 40% forget rate to trigger a flag. Users can dismiss flags and edit notes. AI explanations are optional. Keep the criteria in the detector and its tests in sync.
 
-Latest feature commits before this documentation:
-- `51abbcf1` — full topic import.
-- `443c2d12` — dashboard deck deletion.
-- `f94c8898` — full card history and typed responses.
-- `36f7ff75`, `79a06a2e` — adaptive recall, analytics, optional AI variation/mistake analysis and risk calibration.
-- `30258c7d` — continue revision batches.
+**Early recall.** Optional checks use earlier attempts and retrievability. The quota is per batch, up to three checks with a gap of 25 or 35 regular cards. Repeated ten-card batches may generate none. A successful check leaves the due date alone. Weak checks can bring it forward. Personal calibration needs at least 20 eligible checks, including five weak and five successful outcomes. These signals are estimates, never exam grades.
 
-The prior assistant added regression tests but did not execute the recent feature tests locally. GitHub connector commits succeeded; that is not evidence of a successful build or running browser UI. Run `npm test`, `npm run typecheck`, `npm run build`, and manual smoke tests before marking verified. Do not rely on an old README test count.
+**Planner.** The builder previews without writes and refuses to overwrite a plan. Week rows use actual starts and stack simultaneous sessions. Agenda includes deliverables and is used for imported periods over seven days. Subject colours follow matching root folders. Plan options includes export, import, priorities and guidance. Scheduled edits and completion sync independently. Automatic catch-up runs while the planner is open, subject to sync and edit guards. It respects configured windows, rest days and a ten-minute gap. Legacy plans have fallback windows. Unplaced work stays overdue. Recurring reviews do not accumulate.
 
-Useful follow-up verification:
-- Topic import creates expected folders/decks and cards, preserves existing data, and skips duplicates.
-- Deletion requires confirmation; review history survives and syncs correctly.
-- 1 → 3 → 4 sequence and optional typed answers persist, sync and export; undo is correct.
-- Recall check caps and exclusions hold; ordinary due scheduling remains unaffected by successful checks; failed checks schedule earlier appropriately.
-- Continue works across 10/10/remainder batches, retains scope, respects skipped cards and handles empty/error state.
-- Current recall-check insertion calculates its quota from each freshly built batch, not cumulative regular cards across Continue. Repeated batches of only ten new cards may therefore have no extras even during a long revision run. If changing ARC next, carry an explicit cumulative counter and bounded run-level quota while preserving user control and tests.
-- The app does not promise objective exam readiness scores. Ratings are self-reported, and AI feedback can be wrong. Avoid treating heuristics as validated predictions.
+## Verification
 
-Keep this handoff current as features change. Record what was implemented, the decision behind it, and what was actually tested. For new chats, the user may need to connect GitHub or paste the guide if repository access is unavailable.
+| Evidence | Result and scope |
+| --- | --- |
+| [Beta checks, run 50857297072](https://github.com/vixintry/gcse-revise/actions/runs/50857297072) | Passed on `fbe0e3d`. Install, audit threshold, Vitest, typecheck, hosted build and local synthetic Chromium smoke. [Workflow](../.github/workflows/public-beta-checks.yml) · [browser script](../scripts/hosted-browser-smoke.mjs). |
+| Local planner checks on the same source | 388 tests in 44 suites passed with `npm test -- --maxWorkers=2` after an initial bulk sync timeout. Typecheck and build passed. Local Chromium exercised create/preview/save, sample import, navigation, editing, completion, reload, focus and both themes. |
+| [Disposable integration, run 50128913093](https://github.com/vixintry/gcse-revise/actions/runs/50128913093) | Earlier isolated Auth/REST and recovery workflow passed. It runs separately on harness/workflow changes or manual dispatch. [Workflow](../.github/workflows/local-supabase-integration.yml) · [local staging](FREE-LOCAL-STAGING.md). |
 
-## Hosted beta branch (2026-12-16)
-The separate `feature/public-beta` branch adds the hosted-mode gate and landing page, first-run guidance, empty owner-curated catalogue, deterministic plan builder with configurable study windows, private support/deletion requests, and server-only durable request quotas. See `docs/PUBLIC-BETA.md` for exact deployment instructions and open launch gates. No flashcard content was generated or published. No Supabase migration was applied to a live project and no site was deployed by the assistant. Tests were added, not executed. Do not merge into the personal branch or open registration before verification.
+Check [Actions](https://github.com/vixintry/gcse-revise/actions) for the exact SHA after new changes. The hosted browser smoke script does not exercise the full timetable journey. To repeat that check in a clean local profile:
+
+1. Create two sample subjects with a deadline beyond one week. Preview both weeks, save once and reload.
+2. Change weeks, switch to Agenda and back, and edit a topic. Tick a session, hide completed, reload and verify the saved edit and progress.
+3. Check the day picker at phone width, light and dark themes, keyboard activation and Escape returning focus to the session. Verify Plan options and export using sample data only.
+
+## Open work
+
+- **Product verification:** automate the planner journey above if extending browser coverage. Keep synthetic records separate from real plans.
+- **Hosted staging:** verify an isolated, protected environment before testing the review schema. The branch adds migrations 0008–0012 relative to the beta. Verify actual database state independently before any rollout. No database migration is needed just to display the new timetable.
+- **Release:** review authentication and session storage, recovery delivery, rights and retention workflows, monitoring, restore drills, manual accessibility and operator approvals. [Release readiness](RELEASE-READINESS.md) holds the gate list. See [operator evidence](OPERATOR-RELEASE-EVIDENCE.md), [runbook](OPERATOR-PRIVACY-RUNBOOK.md), [draft DPIA](DPIA-DRAFT.md) and [security review](SECURITY-PRIVACY-REVIEW.md). Keep PR #4 in draft.
+
+The [16–17 December engineering log](HANDOFF-2026-12-16.md) retains earlier decisions, investigation details and test history. Use this page for current status and the [beta guide](PUBLIC-BETA.md) for environment differences.

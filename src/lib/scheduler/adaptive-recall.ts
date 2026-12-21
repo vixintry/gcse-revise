@@ -1,3 +1,4 @@
+import { PUBLIC_MODE } from '../public-mode';
 import type { CardRec, Deck, ReviewRec } from '../db';
 import { groupCardReviews } from '../review-history';
 import { retrievability, State } from './fsrs';
@@ -18,7 +19,8 @@ export function personalWeights(reviews: ReviewRec[], now: Date): number[] {
 export type RecallSetting = 'off' | 'rare' | 'adaptive';
 const KEY = 'retain.recall-checks';
 export function readRecallSetting(): RecallSetting {
-  try { const v=localStorage.getItem(KEY); return v==='off'||v==='rare'?v:'adaptive'; } catch { return 'adaptive'; }
+  const fallback = PUBLIC_MODE ? 'off' : 'adaptive';
+  try { const v=localStorage.getItem(KEY); return v==='off'||v==='rare'||v==='adaptive'?v:fallback; } catch { return fallback; }
 }
 export function saveRecallSetting(v: RecallSetting) { localStorage.setItem(KEY,v); }
 const clamp=(n:number)=>Math.min(1,Math.max(0,n));
@@ -101,11 +103,11 @@ export function addRecallChecks(session: Session, all: CardRec[], scope: CardRec
   }
   return {...session,queue:order,order:[...order],total:order.length,recallChecks:checks};
 }
-export function retentionReport(cards:CardRec[],reviews:ReviewRec[],now:Date){
+export function retentionReport(cards:CardRec[],reviews:ReviewRec[],now:Date,includeRisk=true){
   const byCard=reviewsByCard(reviews);
   const decks=new Map<string,{cards:number;tested:number;attempts:number;good:number;previousAttempts:number;previousGood:number;fragile:number}>();
   const fragile:{id:string;deckId:string;front:string;risk:number;reasons:string[]}[]=[];
-  const weights=personalWeights(reviews,now);
+  const weights=includeRisk?personalWeights(reviews,now):undefined;
   for(const c of cards){
     const rs=(byCard.get(c.id)??[]).filter(r=>r.ts<=now.getTime());
     const d=decks.get(c.deckId)??{cards:0,tested:0,attempts:0,good:0,previousAttempts:0,previousGood:0,fragile:0};
@@ -116,11 +118,13 @@ export function retentionReport(cards:CardRec[],reviews:ReviewRec[],now:Date){
     if(recent.length)d.tested++;
     d.attempts+=recent.length;d.good+=recent.filter(r=>r.rating>=3).length;
     d.previousAttempts+=previous.length;d.previousGood+=previous.filter(r=>r.rating>=3).length;
-    const sessions=groupCardReviews(rs).slice(0,6);
-    const falseMastery=sessions.some(s=>s.attempts[0].attempt===1&&s.attempts[0].rating<3&&s.attempts.slice(1).some(r=>r.rating>=3));
-    const risk=recallRisk(c,rs,now,weights);
-    if(falseMastery&&(!recent.length||recent[recent.length-1].rating<3))d.fragile++;
-    if(risk)fragile.push({id:c.id,deckId:c.deckId,front:c.front,...risk});
+    if(includeRisk){
+      const sessions=groupCardReviews(rs).slice(0,6);
+      const falseMastery=sessions.some(s=>s.attempts[0].attempt===1&&s.attempts[0].rating<3&&s.attempts.slice(1).some(r=>r.rating>=3));
+      const risk=recallRisk(c,rs,now,weights);
+      if(falseMastery&&(!recent.length||recent[recent.length-1].rating<3))d.fragile++;
+      if(risk)fragile.push({id:c.id,deckId:c.deckId,front:c.front,...risk});
+    }
     decks.set(c.deckId,d);
   }
   return {decks,fragile:fragile.sort((a,b)=>b.risk-a.risk)};

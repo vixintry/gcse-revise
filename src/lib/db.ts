@@ -66,6 +66,8 @@ export interface ReviewRec {
   prevFsrs?: Card;
   /** Optional for legacy records. Empty string means a rated attempt with no typed response. */
   typedAnswer?: string;
+  /** Permanent cloud erasure marker: never restore the typed response from an older device. */
+  writtenAnswerErased?: true;
   /** Preserve the question and answer as they were when this attempt was recorded. */
   cardSnapshot?: { front: string; back: string; topic?: string; deckName?: string; subject?: string; examBoard?: string };
   /** Actual grade applied to long-term scheduling (may differ from the clicked rating). */

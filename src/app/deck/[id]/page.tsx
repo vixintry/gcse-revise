@@ -7,6 +7,7 @@ import { getDB, type CardRec } from '@/lib/db';
 import { makeRepo } from '@/lib/repo';
 import { State } from '@/lib/scheduler/fsrs';
 import { GeneratePanel } from '@/components/GeneratePanel';
+import { OakImport } from '@/components/OakImport';
 import { Rich } from '@/components/Rich';
 
 export default function DeckPage() {
@@ -19,6 +20,7 @@ export default function DeckPage() {
   const [topic, setTopic] = useState('');
   const [editing, setEditing] = useState<{ id: string; front: string; back: string; topic: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [incoming, setIncoming] = useState<{ text: string; attribution?: string; n: number } | null>(null);
   // Resolved lazily: IndexedDB only exists in the browser, never during server rendering.
   const repo = () => makeRepo(getDB());
   const now = Date.now();
@@ -59,7 +61,16 @@ export default function DeckPage() {
         </form>
       </section>
 
-      <GeneratePanel deck={deck} existingFronts={cards.map((c) => c.front)} onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)} />
+      <OakImport
+        deck={deck} existingFronts={cards.map((c) => c.front)}
+        onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)}
+        onUseAsNotes={(text, attribution) => {
+          setIncoming({ text, attribution, n: Date.now() });
+          setTimeout(() => document.getElementById('src')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+        }}
+      />
+
+      <GeneratePanel deck={deck} existingFronts={cards.map((c) => c.front)} incoming={incoming} onAdd={(items) => repo().addCards(deck.id, items).then(() => undefined)} />
 
       <section className="panel">
         <h2>Cards</h2>
@@ -79,6 +90,7 @@ export default function DeckPage() {
                   <div>
                     <div><b><Rich text={c.front} /></b></div>
                     <div className="muted"><Rich text={c.back} /></div>
+                    {c.attribution && <div className="small muted">Source: {/^https:\/\//.test(c.sourceUrl ?? '') ? <a href={c.sourceUrl} target="_blank" rel="noreferrer noopener">{c.attribution}</a> : c.attribution}</div>}
                     <div className="row" style={{ marginTop: 4 }}>
                       {c.fsrs.state === State.New ? <span className="badge">new</span> : c.due <= now ? <span className="badge">due</span> : <span className="badge">due {new Date(c.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>}
                       {c.topic && <span className="badge">{c.topic}</span>}

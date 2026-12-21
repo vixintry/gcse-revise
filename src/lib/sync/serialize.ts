@@ -1,6 +1,6 @@
 import type { SyncTable } from '../db';
 
-export const SYNC_TABLES: SyncTable[] = ['decks', 'cards', 'reviews', 'misconceptions', 'memories'];
+export const SYNC_TABLES: SyncTable[] = ['folders', 'decks', 'cards', 'reviews', 'misconceptions', 'memories'];
 
 /** Stable stringify (sorted keys): Postgres jsonb reorders keys, so plain JSON.stringify can't be compared. */
 export function canon(v: unknown): string {

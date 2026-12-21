@@ -50,3 +50,5 @@ Use the shared theme and components in src/app/design.css; maintain the original
 - Keep revision navigator topic/deck headings name-only with no aggregate totals or studied/due subtitles; retain the active branch highlight and accessible current indication. Keep the recall ratings self-explanatory without a visible “How well did you recall this?” heading. Preserve per-card history, search/filter and session progress.
 
 - Space toggles the current flashcard answer in either direction in scheduled revision and extra practice; keep typed answers, native text-entry/interactive-control behaviour and 1–4 ratings intact. Include a small visible hide-answer action and restore focus to a stable study element after clicking a replaced show/hide control. Toggling must not write history or alter scheduling.
+
+- Keep the planner timetable first, with a compact day selector on phones, full Agenda view and secondary plan controls under Plan options. Preserve folder colours, protected rest days, task edits, completion and catch-up behaviour. Preview plans without writing study records.

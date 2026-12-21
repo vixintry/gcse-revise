@@ -1,44 +1,46 @@
-# Retain public beta — setup and launch gates
+# Retain hosted beta
 
-This branch is the first hosted beta implementation, not an authorised public release. The owner's existing local app, personal Supabase project and branch must remain untouched. Do not add pre-made flashcards on the owner's behalf. The catalogue starts empty and the owner supplies and audits each collection.
+[Current branch and production snapshot](PROJECT-HANDOFF.md#environments) · [Release gates](RELEASE-READINESS.md) · [Operator runbook](OPERATOR-PRIVACY-RUNBOOK.md)
 
-## 1. Local verification first
+The beta is invite-only. Keep deployment protection enabled and public signup disabled. Preserve the personal app and its database. The catalogue is empty by design. The owner reviews content before publication.
 
-On Windows, stop the dev server, check that your worktree is clean (preserve uncommitted work), then:
+## 1. Choose an environment
 
-```powershell
-git fetch origin
-git switch feature/public-beta
-npm ci
-npm test
-npm run typecheck
-npm run build
-npm run dev
-```
+- **Local UI and study:** follow the [README](../README.md#run-locally) on the development branch with no keys.
+- **Automated hosted checks:** the [beta workflow](../.github/workflows/public-beta-checks.yml) builds in hosted mode with synthetic configuration and runs local browser tests against mocked services.
+- **Disposable Auth and database:** follow [local staging](FREE-LOCAL-STAGING.md). Never link the disposable stack to a hosted project.
+- **Protected staging:** verify the target project, deployment protection and data isolation with the operator before testing accounts. Do not use the production or personal project as staging. No new provider resources or paid upgrades are implied by this guide.
 
-If the branch is not yet local, use `git switch -c feature/public-beta --track origin/feature/public-beta`. Keep public mode off locally unless testing in a fresh browser profile with a separate beta project. Never point hosted-mode tests at the owner's personal database. Existing local features remain available with public mode off. Tests have been authored, but not executed by the assistant.
+## 2. Hosted configuration reference
 
-## 2. Separate private alpha infrastructure
-
-With the appropriate adult/operator review of hosting terms and data responsibilities:
-
-1. Create a NEW Supabase project for the beta, not the project containing personal study data.
-2. Apply the existing migrations 0001_cloud_sync.sql, 0002_server_time.sql, 0003_nested_folders.sql, 0005_planner_sync.sql, then new 0006_public_beta.sql and 0007_beta_support.sql in order. Inspect the SQL before running it. Verify RLS, grants, support queue and quota function. Never run unreviewed migrations on a live personal project.
-3. Configure email confirmation and a suitable SMTP setup. Keep public account signups disabled in Supabase for the invitation-only alpha, provision test accounts through the approved admin flow, and configure site/redirect URLs to the actual deployment. The landing page's invite-only wording is not an access-control mechanism: Supabase must enforce this setting.
-4. Create a Vercel project from this GitHub repository and select feature/public-beta as the intended deployment branch. Set a compatible Node version (see package.json), install with npm ci, build with npm run build. Use deployment protection where available. Set environment variables before building:
+The existing private beta has its own Vercel and Supabase projects. The values below describe the intended configuration. Verify actual settings in the authorised dashboards without copying values into Git. Keep signup restrictions enforced at the identity provider.
 
 | Variable | Value |
 |---|---|
 | NEXT_PUBLIC_RETAIN_PUBLIC | 1 |
-| NEXT_PUBLIC_SUPABASE_URL | New beta project's URL |
-| NEXT_PUBLIC_SUPABASE_ANON_KEY | New beta project's public anon key |
+| NEXT_PUBLIC_SUPABASE_URL | URL for the selected isolated environment |
+| NEXT_PUBLIC_SUPABASE_ANON_KEY | Matching project's public key |
 | AI_AUTH | required |
 | RETAIN_ENABLE_HOSTED_INTEGRATIONS | 0 |
 | RETAIN_PRIVACY_CONTACT | Reviewed operator support/privacy contact |
 
-Do not add AI/Oak keys or the service role key during the initial alpha. Never send credentials through chat or commit .env.local. A public URL may be reachable even when registration is closed. Do not advertise it until verified. Do not assume a free hosting plan is appropriate for public or commercial usage; review current limits and terms with the responsible operator.
+See [the environment template](../.env.example) for the recovery, terms and CSP switches. Keep AI/Oak keys and privileged keys out of the beta. Never expose secrets through public variables. Confirm email delivery, redirect settings, deployment access and provider terms with the operator before rollout.
 
-## 3. What's implemented
+### Schema comparison
+
+The [migration files](../supabase/migrations) describe source versions. Verify actual database objects, permissions and policies independently on the intended target. The original beta series is 0001, 0002, 0003, 0005, 0006 and 0007. The review branch adds:
+
+| Migration | Capability |
+| --- | --- |
+| 0008 | Support request lifecycle |
+| 0009 | Versioned service terms and acceptance records |
+| 0010 | Independent account privacy preferences |
+| 0011 | Account data export |
+| 0012 | Written-answer erasure and historical cutoff |
+
+These files require staged review and testing. Keep recovery and terms off until separately approved. Preferences are independent of terms acceptance. The [SQL checks](../supabase/checks) support verification. Do not infer a migration has run from a Git commit or a successful web build.
+
+## 3. Beta features
 
 - Hosted-mode landing page, sign-in gate, initial-sync gate, responsive navigation and empty-library onboarding.
 - One account per browser profile; sync identity pinning and transaction recheck; cross-tab session change reload. The hosted gate disables the old account-transfer UI. This protects against accidental UI access, not against a person with full access to the browser's stored data. Shared device users must use separate profiles. Local data remains after sign-out.
@@ -50,7 +52,7 @@ Do not add AI/Oak keys or the service role key during the initial alpha. Never s
 
 ## 4. Your content publishing workflow
 
-Create and audit your own Markdown topic using FLASHCARD-GUIDE.md. Store the original privately outside the repo until reviewed. From the repo root, run:
+The owner creates and audits the Markdown topic using the [authoring guide](FLASHCARD-GUIDE.md). Store the original privately outside the repo until reviewed. From the repo root, run:
 
 ```powershell
 node scripts/add-reviewed-topic.mjs "C:\\path\\to\\your-reviewed-topic.md" physics-aqa-waves GCSE Higher 2026-12-16 --reviewed
@@ -81,12 +83,4 @@ Keep external integrations disabled until provider privacy, age-appropriate cont
 - Feedback is private, deletion requests are not immediate, operator can process and verify them, no data crosses accounts. Test email delivery and account recovery.
 - Test real production build and deployed site; review logs without recording sensitive text. No public release until these pass.
 
-Not implemented or not independently verified: automatic account deletion, live password recovery, final privacy/legal approval, PWA/service worker, production monitoring, automated browser end-to-end tests and live infrastructure security verification. A public launch requires explicit approval after the above gates. This branch is a code implementation for private testing.
-
-
-## Security-review branch release requirements
-Do not deploy this branch to production before the evidence and approvals in [RELEASE-READINESS.md](RELEASE-READINESS.md) are complete. Migrations 0008_support_lifecycle.sql and 0009_terms_acceptance.sql are additive and currently not applied to the live beta. Review and test them on the separate protected project, not the personal database. Recovery and terms flags remain off. The terms table is empty by design until the responsible operator publishes approved text; draft terms must not be accepted. See [OPERATOR-PRIVACY-RUNBOOK.md](OPERATOR-PRIVACY-RUNBOOK.md).
-
-Review-branch follow-up: migration 0010_account_privacy_preferences.sql must also be staged before matching account-wide privacy settings are tested. It records current independent preferences, not consent. See the latest handoff; no live migration or registration change.
-
-Follow-up: see [operator release evidence](OPERATOR-RELEASE-EVIDENCE.md) for staged checks, provisional retention and lawful-basis decisions, provider agreement review, accessibility and monitoring drills. Migration 0011 is not applied live. Read-only SQL checks in supabase/checks/ verify metadata and synthetic account erasure; they do not perform deletion. Session/CSP commit c3bc207 passed CI 49919960868 (367 tests, 40 suites, audit zero, types, build and Chromium). Account export batch 7b40674 and later verification changes require their own CI. Do not merge or open registrations.
+Record results using the [operator evidence checklist](OPERATOR-RELEASE-EVIDENCE.md). The [release gates](RELEASE-READINESS.md#mandatory-release-evidence) remain open. Keep the review PR in draft.

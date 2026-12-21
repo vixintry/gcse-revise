@@ -1,4 +1,9 @@
 # Retain: adaptive GCSE revision
+> **Looking for the current Retain app?** GitHub opens on `main`, an older baseline. The weekly timetable and current revision tools are on [feature/security-privacy-review](https://github.com/vixintry/gcse-revise/tree/feature/security-privacy-review).
+>
+> [Run locally](https://github.com/vixintry/gcse-revise/blob/feature/security-privacy-review/README.md#run-locally) · [Start here for AI agents](https://github.com/vixintry/gcse-revise/blob/feature/security-privacy-review/AGENTS.md) · [Project handoff and code map](https://github.com/vixintry/gcse-revise/blob/feature/security-privacy-review/docs/PROJECT-HANDOFF.md) · [Flashcard guide](https://github.com/vixintry/gcse-revise/blob/feature/security-privacy-review/docs/FLASHCARD-GUIDE.md) · [Draft PR #4](https://github.com/vixintry/gcse-revise/pull/4)
+>
+> For API and GitHub tools, specify `ref: feature/security-privacy-review` when reading those files. Before running setup commands, check whether your checkout includes `docs/PROJECT-HANDOFF.md`.
 
 Local-first flashcard app with spaced repetition, AI card generation, knowledge-gap detection and optional cloud sync. Cards, schedules and review history always live in your browser first (IndexedDB), so it works offline. Cloud sync and AI are both optional.
 
